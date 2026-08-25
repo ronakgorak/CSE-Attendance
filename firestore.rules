@@ -1,0 +1,63 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /attendance/{docId} {
+      // Public read: faculty view, calendar, and analytics all need this
+      // without requiring a login.
+      allow read: if true;
+
+      // Write: basic shape-check only, for ANY section (built-in or
+      // dynamically registered from the login page).
+      // NOTE: this is basic sanity-checking, not real authentication —
+      // since CR login is just a PIN checked in the browser, anyone who
+      // opens devtools could still write directly to Firestore bypassing
+      // the PIN. Real protection would require Firebase Auth + rules tied
+      // to a user's identity. Fine for a class-trust hackathon project;
+      // worth upgrading later if this sees wider use.
+      allow write: if request.resource.data.sectionId is string
+                   && request.resource.data.session in ['morning', 'afternoon']
+                   && request.resource.data.date is string
+                   && request.resource.data.records is map;
+    }
+
+    // Self-registered sections (Year/Dept/Section + PIN), created from the
+    // login page's "+ Register new year/department" flow.
+    match /customSections/{sectionId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['label', 'pin'])
+                    && !exists(/databases/$(database)/documents/customSections/$(sectionId));
+      allow update, delete: if false;
+    }
+
+    // Lets a CR change their section's login PIN (built-in or custom)
+    // without redeploying code. The app only calls this after verifying
+    // the current PIN client-side — same trust model as the rest of the
+    // app (see note on /attendance above).
+    match /sectionPinOverrides/{sectionId} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['pin']);
+    }
+
+    // Per-section roster add/remove overrides on top of the base JSON rosters.
+    match /rosterOverrides/{sectionId} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['added', 'removedRollNumbers']);
+    }
+
+    // One PIN per Year+Department (e.g. "III-CSE"), gating the Faculty View
+    // for that department. First visitor sets it; after that, changing it
+    // requires knowing the current PIN (checked client-side before this
+    // write happens).
+    match /departmentAccess/{deptId} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['pin']);
+    }
+
+    // Block everything else by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
