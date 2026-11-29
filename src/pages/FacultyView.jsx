@@ -458,6 +458,11 @@ export default function FacultyView() {
         <div style={{ marginTop: "1.8rem" }} className="fade-in-up">
           <h3 style={{ margin: "0 0 0.6rem" }}>
             {sectionLabels[selectedSection]} · Details
+            {selectedRecord?.semester && (
+              <span style={{ marginLeft: "0.6rem", fontSize: "0.8rem", fontWeight: 600, padding: "0.2rem 0.5rem", borderRadius: "10px", background: "rgba(0,0,0,0.06)", color: "var(--ink-soft)" }}>
+                {selectedRecord.semester}
+              </span>
+            )}
           </h3>
 
           {!selectedRecord && (

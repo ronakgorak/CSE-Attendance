@@ -19,6 +19,8 @@ import {
   removeHoliday,
   isHoliday,
   importRosterBatch,
+  getSemestersForSection,
+  defaultSemesterForSection,
 } from "../firestoreHelpers";
 
 // Records can be in the old format (plain "present"/"absent" strings) from
@@ -37,6 +39,8 @@ export default function SectionAttendance() {
   const { sectionId, logout } = useSession();
   const currentYear = sectionId ? sectionId.split("-")[0] : null;
   const upcomingYear = currentYear ? nextYearFor(currentYear) : null;
+  const availableSemesters = getSemestersForSection(sectionId);
+  const [semester, setSemester] = useState(() => defaultSemesterForSection(sectionId));
   const [roster, setRoster] = useState(null); // null while loading
   const [status, setStatus] = useState({}); // rollNumber -> "present"|"absent"
   const [timestamps, setTimestamps] = useState({}); // rollNumber -> ISO string
@@ -99,6 +103,9 @@ export default function SectionAttendance() {
 
   useEffect(() => {
     loadRoster();
+    if (sectionId) {
+      setSemester(defaultSemesterForSection(sectionId));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId]);
 
@@ -113,6 +120,9 @@ export default function SectionAttendance() {
 
     getAttendance(sectionId, date, session).then((existing) => {
       if (existing) {
+        if (existing.semester) {
+          setSemester(existing.semester);
+        }
         const st = {};
         const ts = {};
         Object.entries(existing.records).forEach(([roll, v]) => {
@@ -188,7 +198,7 @@ export default function SectionAttendance() {
           updatedAt: timestamps[s.rollNumber] || now,
         };
       });
-      await saveAttendance(sectionId, date, session, records, sectionId);
+      await saveAttendance(sectionId, date, session, records, sectionId, semester);
       setTimestamps((prev) => {
         const next = { ...prev };
         roster.forEach((s) => {
@@ -215,7 +225,7 @@ export default function SectionAttendance() {
     const pct = totalCount === 0 ? 0 : ((present.length / totalCount) * 100).toFixed(2);
     const [y, m, d] = date.split("-");
     const sessionLabel = session === "morning" ? "Morning" : "Afternoon";
-    const text = `${sectionId.replace(/-/g, " ")} Attendance ${d}/${m}/${y} (${sessionLabel})\nPresent (${present.length}/${totalCount}) - ${pct}%:\n${present.map((s) => s.rollNumber.slice(-2)).join(", ")}\n\nAbsent (${absent.length}):\n${absent.map((s) => s.rollNumber.slice(-2)).join(", ")}`;
+    const text = `${sectionId.replace(/-/g, " ")} Attendance ${d}/${m}/${y} (${sessionLabel} · ${semester})\nPresent (${present.length}/${totalCount}) - ${pct}%:\n${present.map((s) => s.rollNumber.slice(-2)).join(", ")}\n\nAbsent (${absent.length}):\n${absent.map((s) => s.rollNumber.slice(-2)).join(", ")}`;
     navigator.clipboard.writeText(text);
     setSavedMsg("Copied to clipboard!");
   };
@@ -427,6 +437,29 @@ export default function SectionAttendance() {
         <div>
           <h1 style={styles.title}>{sectionId}</h1>
           <p style={styles.subtitle}>{date} · {animatedPresent}/{totalCount} present</p>
+          <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", marginTop: "0.5rem" }}>
+            <span style={{ fontSize: "0.8rem", color: "var(--ink-soft)", fontWeight: 600 }}>Semester:</span>
+            {availableSemesters.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="hover-lift"
+                onClick={() => setSemester(s)}
+                style={{
+                  border: semester === s ? "1px solid var(--forest)" : "1px solid var(--line)",
+                  background: semester === s ? "var(--forest)" : "var(--paper-raised)",
+                  color: semester === s ? "var(--paper)" : "var(--ink)",
+                  padding: "0.2rem 0.65rem",
+                  borderRadius: "14px",
+                  fontSize: "0.8rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
         <div style={styles.headerRight}>
           <button style={styles.logoutBtn} className="hover-lift" onClick={logout}>Log out</button>
@@ -468,7 +501,7 @@ export default function SectionAttendance() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.8rem" }}>
             <Crest size={30} />
             <div>
-              <strong>Posted to portal ({session === "morning" ? "Morning" : "Afternoon"})</strong>
+              <strong>Posted to portal ({session === "morning" ? "Morning" : "Afternoon"} · {semester})</strong>
               <p style={{ margin: "0.2rem 0 0", color: "var(--forest)", opacity: 0.85, fontSize: "0.85rem" }}>
                 Faculty can view this on the Faculty page. Late arrival? Edit below.
               </p>

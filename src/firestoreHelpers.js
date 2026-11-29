@@ -10,7 +10,31 @@ export function attendanceDocId(sectionId, dateStr, session) {
   return `${sectionId}_${dateStr}_${session}`;
 }
 
-export async function saveAttendance(sectionId, dateStr, session, records, teacherUid) {
+// ─── Semester Mapping ────────────────────────────────────────────────────────
+// Standard B.Tech / BE numbering:
+//  • Year I   -> Sem 1, Sem 2
+//  • Year II  -> Sem 3, Sem 4
+//  • Year III -> Sem 5, Sem 6
+//  • Year IV  -> Sem 7, Sem 8
+export const YEAR_TO_SEMESTERS = {
+  I: ["Sem 1", "Sem 2"],
+  II: ["Sem 3", "Sem 4"],
+  III: ["Sem 5", "Sem 6"],
+  IV: ["Sem 7", "Sem 8"],
+};
+
+export function getSemestersForSection(sectionId) {
+  if (!sectionId) return ["Sem 1", "Sem 2"];
+  const year = sectionId.split("-")[0];
+  return YEAR_TO_SEMESTERS[year] || ["Sem 1", "Sem 2"];
+}
+
+export function defaultSemesterForSection(sectionId) {
+  const list = getSemestersForSection(sectionId);
+  return list[0]; // defaults to the odd/first semester of that year, e.g. Sem 5 for III Year
+}
+
+export async function saveAttendance(sectionId, dateStr, session, records, teacherUid, semester) {
   const id = attendanceDocId(sectionId, dateStr, session);
   await setDoc(doc(db, "attendance", id), {
     sectionId,
@@ -18,6 +42,7 @@ export async function saveAttendance(sectionId, dateStr, session, records, teach
     session,
     records, // { rollNumber: "present" | "absent", ... }
     teacherUid,
+    semester: semester || defaultSemesterForSection(sectionId),
     updatedAt: serverTimestamp(),
   });
 }

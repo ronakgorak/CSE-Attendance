@@ -168,6 +168,11 @@ export default function CalendarView() {
               return (
                 <div key={session} style={styles.sessionSummary} className="fade-in-up">
                   <strong>{session === "morning" ? "☀️ Morning" : "🌇 Afternoon"}</strong>
+                  {rec?.semester && (
+                    <span style={{ marginLeft: "0.4rem", fontSize: "0.75rem", padding: "0.15rem 0.45rem", borderRadius: "10px", background: "rgba(0,0,0,0.06)", fontWeight: 600, color: "var(--ink-soft)" }}>
+                      {rec.semester}
+                    </span>
+                  )}
                   {s ? (
                     <span style={{ color: "var(--ink-soft)" }}>
                       {" "}— {s.present}/{s.total} present (

@@ -1,20 +1,27 @@
 // src/pages/Analytics.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "../context/SessionContext";
 import useCountUp from "../useCountUp";
-import { getAllAttendanceForSection, getEffectiveRoster, getHolidays } from "../firestoreHelpers";
+import {
+  getAllAttendanceForSection,
+  getEffectiveRoster,
+  getHolidays,
+  getSemestersForSection,
+  defaultSemesterForSection,
+} from "../firestoreHelpers";
 import { SECTIONS } from "../data/sections";
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
 
 export default function Analytics() {
   const { sectionId } = useSession();
+  const availableSemesters = useMemo(() => getSemestersForSection(sectionId), [sectionId]);
+  const [selectedSemester, setSelectedSemester] = useState(() => defaultSemesterForSection(sectionId));
+
   const [roster, setRoster] = useState([]);
-  const [rows, setRows] = useState(null);
-  const [totalSessions, setTotalSessions] = useState(0);
+  const [allValidRecords, setAllValidRecords] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [sortBy, setSortBy] = useState("pct-asc"); // lowest attendance first, easiest to spot problems
-  const [rawRecords, setRawRecords] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -22,6 +29,7 @@ export default function Analytics() {
 
   useEffect(() => {
     if (!sectionId) return;
+    setSelectedSemester(defaultSemesterForSection(sectionId));
     Promise.all([
       getEffectiveRoster(sectionId),
       getAllAttendanceForSection(sectionId),
@@ -34,31 +42,46 @@ export default function Analytics() {
       const holidayDates = new Set((holidaysList || []).map((h) => h.date));
       // Exclude records posted on marked holiday dates from attendance statistics
       const validRecords = records.filter((rec) => !holidayDates.has(rec.date));
-      setRawRecords(validRecords);
-
-      const attended = {};
-      sorted.forEach((s) => (attended[s.rollNumber] = 0));
-
-      validRecords.forEach((rec) => {
-        Object.entries(rec.records || {}).forEach(([roll, v]) => {
-          if (getStatus(v) === "present" && roll in attended) {
-            attended[roll] += 1;
-          }
-        });
-      });
-
-      const total = validRecords.length;
-      setTotalSessions(total);
-
-      const computed = sorted.map((s) => {
-        const present = attended[s.rollNumber] || 0;
-        const pct = total === 0 ? 0 : (present / total) * 100;
-        return { ...s, present, total, pct };
-      });
-      setRows(computed);
+      setAllValidRecords(validRecords);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId]);
+
+  // Filter attendance records by the selected semester
+  const semesterRecords = useMemo(() => {
+    if (selectedSemester === "all") return allValidRecords;
+    return allValidRecords.filter((rec) => {
+      const recSem = rec.semester || defaultSemesterForSection(rec.sectionId || sectionId);
+      return recSem === selectedSemester;
+    });
+  }, [allValidRecords, selectedSemester, sectionId]);
+
+  // Compute student attendance summary for the active semester filter
+  const { rows, totalSessions } = useMemo(() => {
+    if (!roster.length && !allValidRecords.length) {
+      return { rows: null, totalSessions: 0 };
+    }
+
+    const attended = {};
+    roster.forEach((s) => (attended[s.rollNumber] = 0));
+
+    semesterRecords.forEach((rec) => {
+      Object.entries(rec.records || {}).forEach(([roll, v]) => {
+        if (getStatus(v) === "present" && roll in attended) {
+          attended[roll] += 1;
+        }
+      });
+    });
+
+    const total = semesterRecords.length;
+    const computed = roster.map((s) => {
+      const present = attended[s.rollNumber] || 0;
+      const pct = total === 0 ? 0 : (present / total) * 100;
+      return { ...s, present, total, pct };
+    });
+
+    return { rows: computed, totalSessions: total };
+  }, [roster, semesterRecords, allValidRecords.length]);
 
   const sortedRows = rows
     ? [...rows].sort((a, b) => {
@@ -70,7 +93,7 @@ export default function Analytics() {
 
   // --- Monthly export: a per-date/session register, like a physical
   // attendance sheet, plus a present/total/% summary column. ---
-  const monthOptions = [...new Set(rawRecords.map((r) => r.date.slice(0, 7)))].sort().reverse();
+  const monthOptions = [...new Set(semesterRecords.map((r) => r.date.slice(0, 7)))].sort().reverse();
   const monthLabel = (ym) => {
     const [y, m] = ym.split("-");
     return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString(undefined, {
@@ -84,7 +107,7 @@ export default function Analytics() {
   };
 
   const exportMonthlyCSV = () => {
-    const monthRecords = rawRecords.filter((r) => r.date.startsWith(selectedMonth));
+    const monthRecords = semesterRecords.filter((r) => r.date.startsWith(selectedMonth));
     const sessionCols = [...monthRecords]
       .map((r) => ({ date: r.date, session: r.session }))
       .sort((a, b) => (a.date === b.date ? a.session.localeCompare(b.session) : a.date.localeCompare(b.date)));
@@ -127,7 +150,7 @@ export default function Analytics() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${sectionId}_${selectedMonth}_attendance.csv`;
+    a.download = `${sectionId}_${selectedSemester}_${selectedMonth}_attendance.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -153,12 +176,54 @@ export default function Analytics() {
         <div>
           <h1 style={styles.title}>{sectionId} · Analytics</h1>
           <p style={styles.subtitle}>
-            {animatedSessions} session{totalSessions === 1 ? "" : "s"} recorded so far
+            {animatedSessions} session{totalSessions === 1 ? "" : "s"} in {selectedSemester === "all" ? "All Semesters" : selectedSemester}
             {holidays.length > 0 && ` (${holidays.length} holiday${holidays.length === 1 ? "" : "s"} excluded)`}
           </p>
         </div>
         <a href="/dashboard" style={styles.backLink}>← Back to attendance</a>
       </header>
+
+      {/* ── Semester Filter Pills ────────────────────────────────────────── */}
+      <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem", alignItems: "center", flexWrap: "wrap" }} className="fade-in-up">
+        <span style={{ fontSize: "0.85rem", color: "var(--ink-soft)", fontWeight: 600 }}>Semester:</span>
+        {availableSemesters.map((sem) => (
+          <button
+            key={sem}
+            type="button"
+            className="hover-lift"
+            onClick={() => setSelectedSemester(sem)}
+            style={{
+              border: selectedSemester === sem ? "1px solid var(--forest)" : "1px solid var(--line)",
+              background: selectedSemester === sem ? "var(--forest)" : "var(--paper-raised)",
+              color: selectedSemester === sem ? "var(--paper)" : "var(--ink)",
+              padding: "0.35rem 0.9rem",
+              borderRadius: "20px",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            {sem}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="hover-lift"
+          onClick={() => setSelectedSemester("all")}
+          style={{
+            border: selectedSemester === "all" ? "1px solid var(--forest)" : "1px solid var(--line)",
+            background: selectedSemester === "all" ? "var(--forest)" : "var(--paper-raised)",
+            color: selectedSemester === "all" ? "var(--paper)" : "var(--ink-soft)",
+            padding: "0.35rem 0.9rem",
+            borderRadius: "20px",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          All (Cumulative)
+        </button>
+      </div>
 
       <div style={styles.sortRow} className="fade-in-up fade-in-up-delay-1">
         <label style={styles.sortLabel}>Sort by</label>
@@ -199,7 +264,7 @@ export default function Analytics() {
 
       {rows !== null && totalSessions === 0 && (
         <p style={{ color: "var(--ink-soft)" }} className="fade-in-up">
-          No attendance has been posted yet for this section.
+          No attendance recorded for {selectedSemester === "all" ? "this section" : selectedSemester} yet.
         </p>
       )}
 

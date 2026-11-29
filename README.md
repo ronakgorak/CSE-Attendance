@@ -44,6 +44,7 @@ The single login screen (`/login`) has a toggle for two roles:
 
 - **Attendance marking** — toggle each student present/absent for Morning or Afternoon sessions, with per-student timestamps
 - **Present/Absent split view** — posted attendance is shown as two clear lists, not one mixed table
+- **📅 Semester-wise attendance separation** — track attendance per semester (e.g. Sem 5 vs Sem 6 for III Year). CRs select the active semester when posting; Analytics calculates separate percentages per semester with a one-click semester switcher and cumulative overview
 - **Roster management & single student add/remove** — add or remove individual students directly in the app without editing code
 - **📁 Bulk roster upload (CSV / Excel)** — import complete class lists from `.csv`, `.xlsx`, or `.xls` files with automatic header detection, validation, preview, and batch Firestore sync
 - **🏖️ Holiday / no-class marking** — mark any date as a holiday with an optional reason; automatically excludes those sessions from Analytics percentages and highlights them on the Calendar
