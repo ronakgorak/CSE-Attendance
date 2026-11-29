@@ -44,11 +44,14 @@ The single login screen (`/login`) has a toggle for two roles:
 
 - **Attendance marking** — toggle each student present/absent for Morning or Afternoon sessions, with per-student timestamps
 - **Present/Absent split view** — posted attendance is shown as two clear lists, not one mixed table
-- **Roster management** — add or remove students from a section's roster directly in the app (no code edits)
+- **Roster management & single student add/remove** — add or remove individual students directly in the app without editing code
+- **📁 Bulk roster upload (CSV / Excel)** — import complete class lists from `.csv`, `.xlsx`, or `.xls` files with automatic header detection, validation, preview, and batch Firestore sync
+- **🏖️ Holiday / no-class marking** — mark any date as a holiday with an optional reason; automatically excludes those sessions from Analytics percentages and highlights them on the Calendar
 - **Dynamic section registration** — CRs can register a brand-new Year + Department + Section from the login screen; it gets its own roster and PIN automatically, no redeployment needed
-- **Analytics** — per-student present/total counts and attendance percentage, sortable
+- **Academic year promotion** — promote a section to the next year (e.g. III → IV Year) with one click, copying the current roster to a clean slate
+- **Analytics** — per-student present/total counts and attendance percentage (excluding holidays), sortable
 - **Monthly attendance export** — downloads a CSV formatted like a register: one row per student, one column per date+session that occurred that month, with Present/Total/% totals
-- **Calendar history** — browse any past date to see what was posted
+- **Calendar history** — browse any past date to see morning/afternoon attendance and holiday status
 - **Faculty View** — read-only, department-PIN-gated dashboard showing all sections in a Year+Department at once
 - **Self-service PIN changes** — both CRs and faculty can change their own PIN in-app at any time; nobody needs a developer to reset access
 
@@ -101,6 +104,7 @@ cse-attendance/
 | `sectionPinOverrides` | `{sectionId}` | A CR's changed PIN, which always takes priority over the hardcoded or registered one |
 | `rosterOverrides` | `{sectionId}` | Students added/removed from a section's roster after the original JSON file |
 | `departmentAccess` | `{Year-Dept}` (e.g. `III-CSE`) | The PIN gating Faculty View for that department |
+| `holidays` | `{sectionId}_{date}` | Marked holiday date with reason (excluded from Analytics) |
 
 `sectionId` always follows the pattern `YEAR-DEPT-SECTION`, e.g. `III-CSE-A`.
 
@@ -156,13 +160,7 @@ npm run build
 firebase deploy
 ```
 
-This deploys the built app to Firebase Hosting in one step. If you've changed `firestore.rules`, also run:
-
-```bash
-firebase deploy --only firestore:rules
-```
-
-**Firestore rules must be published separately from the app itself** — redeploying the app does not automatically update security rules. This has been a recurring source of "blank page" or "access check failed" bugs during development; if something that used to work stops working after an update, check the Rules tab in Firebase Console first.
+`firebase.json` is configured with both `hosting` and `firestore.rules`, so `firebase deploy` automatically deploys the built frontend and updates Firestore security rules together in one command. (To deploy only one or the other, use `--only hosting` or `--only firestore:rules`.)
 
 ## Adding a New Year / Department / Section
 
