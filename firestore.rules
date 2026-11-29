@@ -55,6 +55,16 @@ service cloud.firestore {
       allow write: if request.resource.data.keys().hasAll(['pin']);
     }
 
+    // Holiday markers: per-section, per-date. CRs mark dates when school was
+    // closed so Analytics can exclude them from the total session count.
+    match /holidays/{docId} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['sectionId', 'date'])
+                   && request.resource.data.sectionId is string
+                   && request.resource.data.date is string;
+      allow delete: if true;
+    }
+
     // Block everything else by default.
     match /{document=**} {
       allow read, write: if false;

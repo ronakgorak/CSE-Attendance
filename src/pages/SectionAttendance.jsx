@@ -1,5 +1,6 @@
 // src/pages/SectionAttendance.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import { useSession } from "../context/SessionContext";
 import useCountUp from "../useCountUp";
 import Crest from "../components/Crest";
@@ -14,6 +15,10 @@ import {
   changeSectionPin,
   promoteToNextYear,
   nextYearFor,
+  markHoliday,
+  removeHoliday,
+  isHoliday,
+  importRosterBatch,
 } from "../firestoreHelpers";
 
 // Records can be in the old format (plain "present"/"absent" strings) from
@@ -60,6 +65,20 @@ export default function SectionAttendance() {
   const [promoteMsg, setPromoteMsg] = useState("");
   const [promoteBusy, setPromoteBusy] = useState(false);
   const [promotedTo, setPromotedTo] = useState(null);
+
+  // ── Bulk upload state ────────────────────────────────────────────────────
+  const fileInputRef = useRef(null);
+  const [uploadPreview, setUploadPreview] = useState(null); // { students, errors }
+  const [uploading, setUploading] = useState(false);
+  const [uploadMsg, setUploadMsg] = useState("");
+
+  // ── Holiday state ────────────────────────────────────────────────────────
+  const [todayIsHoliday, setTodayIsHoliday] = useState(false);
+  const [holidayReason, setHolidayReason] = useState("");
+  const [holidayInput, setHolidayInput] = useState("");
+  const [holidayBusy, setHolidayBusy] = useState(false);
+  const [holidayMsg, setHolidayMsg] = useState("");
+  const [markingHoliday, setMarkingHoliday] = useState(false);
 
   const loadRoster = () => {
     if (!sectionId) return;
@@ -109,6 +128,13 @@ export default function SectionAttendance() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId, date, session, roster]);
+
+  // Check holiday status for today whenever sectionId changes.
+  useEffect(() => {
+    if (!sectionId) return;
+    isHoliday(sectionId, date).then((holiday) => setTodayIsHoliday(holiday));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionId]);
 
   const markTimestamp = (rollNumbers) => {
     const now = new Date().toISOString();
@@ -266,6 +292,104 @@ export default function SectionAttendance() {
     }
   };
 
+  // ── Holiday handlers ───────────────────────────────────────────────────────
+  const handleMarkHoliday = async () => {
+    setHolidayBusy(true);
+    setHolidayMsg("");
+    try {
+      await markHoliday(sectionId, date, holidayInput);
+      setTodayIsHoliday(true);
+      setHolidayReason(holidayInput);
+      setHolidayInput("");
+      setHolidayMsg("Marked as holiday. This date will be excluded from Analytics.");
+    } catch (err) {
+      console.error(err);
+      setHolidayMsg("Couldn't mark holiday. Try again.");
+    } finally {
+      setHolidayBusy(false);
+    }
+  };
+
+  const handleRemoveHoliday = async () => {
+    setHolidayBusy(true);
+    setHolidayMsg("");
+    try {
+      await removeHoliday(sectionId, date);
+      setTodayIsHoliday(false);
+      setHolidayReason("");
+      setHolidayMsg("Holiday removed — this date counts in Analytics again.");
+    } catch (err) {
+      console.error(err);
+      setHolidayMsg("Couldn't remove holiday. Try again.");
+    } finally {
+      setHolidayBusy(false);
+    }
+  };
+
+  // ── Bulk upload handlers ───────────────────────────────────────────────────
+  // Accepts CSV or Excel. Expects two columns: Roll Number | Name.
+  // The first row is treated as a header if its first cell looks non-numeric.
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploadMsg("");
+    setUploadPreview(null);
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const wb = XLSX.read(evt.target.result, { type: "binary" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
+        // Skip header row if first cell looks like a label (non-numeric start).
+        const firstCell = String(rows[0]?.[0] ?? "").trim();
+        const dataRows = /^[a-z]/i.test(firstCell) ? rows.slice(1) : rows;
+
+        const students = [];
+        const errors = [];
+
+        dataRows.forEach((row, i) => {
+          const roll = String(row[0] ?? "").trim().toUpperCase();
+          const name = String(row[1] ?? "").trim();
+          if (!roll && !name) return; // blank row
+          if (!roll) { errors.push(`Row ${i + 2}: missing roll number`); return; }
+          if (!name) { errors.push(`Row ${i + 2}: missing name for ${roll}`); return; }
+          students.push({ rollNumber: roll, name });
+        });
+
+        setUploadPreview({ students, errors });
+      } catch (err) {
+        console.error(err);
+        setUploadMsg("Couldn't read the file. Make sure it's a .csv or .xlsx file.");
+      }
+    };
+    reader.readAsBinaryString(file);
+    // Reset so the same file can be re-selected after clearing.
+    e.target.value = "";
+  };
+
+  const handleImportConfirm = async () => {
+    if (!uploadPreview?.students?.length) return;
+    setUploading(true);
+    setUploadMsg("");
+    try {
+      const { imported, skipped } = await importRosterBatch(sectionId, uploadPreview.students);
+      setUploadPreview(null);
+      setUploadMsg(
+        `Done! ${imported} student${imported !== 1 ? "s" : ""} added${
+          skipped ? `, ${skipped} already in roster (skipped)` : ""
+        }.`
+      );
+      loadRoster();
+    } catch (err) {
+      console.error(err);
+      setUploadMsg("Import failed. Check your connection and try again.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   if (roster === null) {
     return <div style={styles.page}><p>Loading roster...</p></div>;
   }
@@ -356,6 +480,21 @@ export default function SectionAttendance() {
         </div>
       )}
 
+      {/* ── Holiday banner ──────────────────────────────────────────────── */}
+      {todayIsHoliday && (
+        <div style={styles.holidayBanner} className="fade-in-up">
+          <span>🏖️ <strong>Holiday</strong>{holidayReason ? ` — ${holidayReason}` : ""}</span>
+          <button
+            style={styles.holidayRemoveBtn}
+            className="hover-lift"
+            onClick={handleRemoveHoliday}
+            disabled={holidayBusy}
+          >
+            {holidayBusy ? "…" : "Remove"}
+          </button>
+        </div>
+      )}
+
       <div style={styles.manageRow}>
         <button
           style={styles.manageToggleBtn}
@@ -380,7 +519,80 @@ export default function SectionAttendance() {
             {promoting ? "Done" : `🎓 Promote to ${upcomingYear} Year`}
           </button>
         )}
+        <button
+          style={{
+            ...styles.manageToggleBtn,
+            borderColor: todayIsHoliday ? "rgba(162,62,50,0.6)" : "rgba(162,62,50,0.4)",
+            color: "var(--brick)",
+            background: todayIsHoliday ? "rgba(162,62,50,0.08)" : undefined,
+          }}
+          className="hover-lift"
+          onClick={() => setMarkingHoliday((m) => !m)}
+        >
+          {markingHoliday ? "Done" : todayIsHoliday ? "🏖️ Holiday set" : "🏖️ Mark Holiday"}
+        </button>
       </div>
+
+      {/* ── Holiday panel ───────────────────────────────────────────────────── */}
+      {markingHoliday && (
+        <div
+          style={{
+            ...styles.managePanel,
+            borderColor: "rgba(162,62,50,0.3)",
+            background: "rgba(162,62,50,0.04)",
+          }}
+          className="fade-in-up"
+        >
+          {todayIsHoliday ? (
+            <>
+              <p style={{ margin: "0 0 0.6rem", fontSize: "0.9rem" }}>
+                <strong>🏖️ Today is marked as a holiday</strong>
+                {holidayReason ? ` — "${holidayReason}"` : ""}
+              </p>
+              <p style={{ margin: "0 0 0.8rem", fontSize: "0.85rem", color: "var(--ink-soft)" }}>
+                All sessions on {date} are excluded from Analytics percentages.
+              </p>
+              <button
+                style={{ ...styles.addBtn, background: "var(--brick)" }}
+                className="hover-lift"
+                onClick={handleRemoveHoliday}
+                disabled={holidayBusy}
+              >
+                {holidayBusy ? "Removing…" : "Remove Holiday"}
+              </button>
+            </>
+          ) : (
+            <>
+              <h4 style={{ margin: "0 0 0.5rem" }}>Mark {date} as a holiday</h4>
+              <p style={{ margin: "0 0 0.7rem", fontSize: "0.85rem", color: "var(--ink-soft)" }}>
+                Holiday sessions are excluded from student attendance percentages in Analytics and shown on the Calendar.
+              </p>
+              <div style={styles.addRow}>
+                <input
+                  style={{ ...styles.addInput, flex: 1 }}
+                  placeholder="Reason (optional — e.g. Diwali, sports day)"
+                  value={holidayInput}
+                  onChange={(e) => setHolidayInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleMarkHoliday()}
+                />
+                <button
+                  style={{ ...styles.addBtn, background: "var(--brick)" }}
+                  className="hover-lift"
+                  onClick={handleMarkHoliday}
+                  disabled={holidayBusy}
+                >
+                  {holidayBusy ? "Marking…" : "Mark Holiday"}
+                </button>
+              </div>
+            </>
+          )}
+          {holidayMsg && (
+            <p style={{ marginTop: "0.6rem", fontSize: "0.85rem", color: todayIsHoliday ? "var(--brick)" : "var(--forest)" }}>
+              {holidayMsg}
+            </p>
+          )}
+        </div>
+      )}
 
       {promoting && (
         <form onSubmit={handlePromote} style={styles.managePanel} className="fade-in-up">
@@ -490,7 +702,102 @@ export default function SectionAttendance() {
             <button style={styles.addBtn} className="hover-lift" onClick={handleAddStudent}>Add</button>
           </div>
           {manageMsg && <p style={{ color: "var(--ink-soft)", fontSize: "0.85rem", margin: "0.4rem 0 0" }}>{manageMsg}</p>}
-          <p style={{ color: "var(--ink-soft)", fontSize: "0.8rem", marginTop: "0.8rem" }}>
+
+          <hr style={{ border: "none", borderTop: "1px dashed var(--line)", margin: "1.2rem 0" }} />
+
+          <h4 style={{ margin: "0 0 0.4rem" }}>📁 Bulk Roster Upload (CSV / Excel)</h4>
+          <p style={{ color: "var(--ink-soft)", fontSize: "0.82rem", margin: "0 0 0.8rem" }}>
+            Upload a <code>.csv</code>, <code>.xlsx</code>, or <code>.xls</code> file with columns: <strong>Roll Number</strong> and <strong>Name</strong>.
+          </p>
+
+          <input
+            type="file"
+            ref={fileInputRef}
+            accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+            style={{ display: "none" }}
+            onChange={handleFileChange}
+          />
+
+          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              style={styles.actionBtn}
+              className="hover-lift"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Choose File
+            </button>
+            {uploadPreview && (
+              <span style={{ fontSize: "0.85rem", color: "var(--forest)", fontWeight: 600 }}>
+                {uploadPreview.students.length} students found
+              </span>
+            )}
+          </div>
+
+          {uploadPreview && (
+            <div style={{ marginTop: "1rem", background: "rgba(0,0,0,0.02)", padding: "0.8rem", borderRadius: "4px", border: "1px solid var(--line)" }}>
+              {uploadPreview.errors.length > 0 && (
+                <div style={{ marginBottom: "0.6rem", color: "var(--brick)", fontSize: "0.8rem" }}>
+                  <strong>Warnings:</strong>
+                  <ul style={{ margin: "0.2rem 0 0.4rem 1.2rem", padding: 0 }}>
+                    {uploadPreview.errors.slice(0, 3).map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                    {uploadPreview.errors.length > 3 && (
+                      <li>...and {uploadPreview.errors.length - 3} more issue(s)</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              <p style={{ margin: "0 0 0.4rem", fontSize: "0.8rem", color: "var(--ink-soft)" }}>
+                Preview (first {Math.min(uploadPreview.students.length, 3)} of {uploadPreview.students.length}):
+              </p>
+              <div style={{ maxHeight: "120px", overflowY: "auto", fontSize: "0.8rem", fontFamily: "var(--mono)", marginBottom: "0.8rem" }}>
+                {uploadPreview.students.slice(0, 5).map((s, i) => (
+                  <div key={i} style={{ padding: "0.2rem 0", borderBottom: "1px solid rgba(0,0,0,0.05)" }}>
+                    <strong>{s.rollNumber}</strong> — {s.name}
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <button
+                  type="button"
+                  style={styles.addBtn}
+                  className="hover-lift"
+                  onClick={handleImportConfirm}
+                  disabled={uploading || uploadPreview.students.length === 0}
+                >
+                  {uploading ? "Importing…" : `Confirm & Import ${uploadPreview.students.length} Students`}
+                </button>
+                <button
+                  type="button"
+                  style={styles.actionBtn}
+                  className="hover-lift"
+                  onClick={() => setUploadPreview(null)}
+                  disabled={uploading}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {uploadMsg && (
+            <p
+              style={{
+                marginTop: "0.6rem",
+                fontSize: "0.85rem",
+                color: uploadMsg.includes("failed") || uploadMsg.includes("Couldn't") ? "var(--brick)" : "var(--forest)",
+                fontWeight: 600,
+              }}
+            >
+              {uploadMsg}
+            </p>
+          )}
+
+          <p style={{ color: "var(--ink-soft)", fontSize: "0.8rem", marginTop: "1rem" }}>
             Click the ✕ next to a student below to remove them from the roster.
           </p>
         </div>
@@ -843,4 +1150,26 @@ const styles = {
     fontSize: "0.9rem",
   },
   savedMsg: { marginTop: "1rem", color: "var(--forest)", fontSize: "0.9rem" },
+  holidayBanner: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    background: "rgba(162, 62, 50, 0.08)",
+    border: "1px solid rgba(162, 62, 50, 0.3)",
+    borderRadius: "6px",
+    padding: "0.75rem 1rem",
+    marginBottom: "1rem",
+    color: "var(--brick)",
+    fontSize: "0.9rem",
+  },
+  holidayRemoveBtn: {
+    background: "transparent",
+    color: "var(--brick)",
+    border: "1px solid rgba(162, 62, 50, 0.4)",
+    borderRadius: "4px",
+    padding: "0.3rem 0.6rem",
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
 };

@@ -1,5 +1,5 @@
 // src/firestoreHelpers.js
-import { doc, setDoc, getDoc, serverTimestamp, collection, query, where, getDocs } from "firebase/firestore";
+import { doc, setDoc, getDoc, deleteDoc, serverTimestamp, collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "./firebase";
 import { SECTIONS } from "./data/sections";
 import { SECTION_PINS } from "./data/sectionPins";
@@ -229,4 +229,93 @@ export async function changeDepartmentPin(year, dept, currentPin, newPin) {
     throw new Error("New PIN should be 4–6 digits.");
   }
   await setDoc(doc(db, "departmentAccess", departmentKey(year, dept)), { pin: newPin });
+}
+
+// ─── Holiday Marking ──────────────────────────────────────────────────────────
+// Holidays are per-section and per-date. When a date is marked as a holiday,
+// Analytics excludes all sessions on that date from the total count so absent
+// sessions don't unfairly hurt student percentages.
+
+export function holidayDocId(sectionId, date) {
+  return `${sectionId}_${date}`;
+}
+
+export async function markHoliday(sectionId, date, reason = "") {
+  const id = holidayDocId(sectionId, date);
+  await setDoc(doc(db, "holidays", id), {
+    sectionId,
+    date,
+    reason: reason.trim(),
+    markedAt: serverTimestamp(),
+  });
+}
+
+export async function removeHoliday(sectionId, date) {
+  const id = holidayDocId(sectionId, date);
+  await deleteDoc(doc(db, "holidays", id));
+}
+
+export async function getHolidays(sectionId) {
+  const q = query(collection(db, "holidays"), where("sectionId", "==", sectionId));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data()); // [{ sectionId, date, reason, markedAt }]
+}
+
+export async function isHoliday(sectionId, date) {
+  const id = holidayDocId(sectionId, date);
+  const snap = await getDoc(doc(db, "holidays", id));
+  return snap.exists();
+}
+
+// ─── Bulk Roster Import ───────────────────────────────────────────────────────
+// Accepts an array of { rollNumber, name } objects parsed from a CSV/Excel file
+// and merges them into the section's rosterOverrides in a single Firestore write.
+//
+// Rules:
+//  • Students already in the base JSON roster (and not removed) are skipped —
+//    they're already there.
+//  • Students in the base roster who were previously removed are un-removed.
+//  • Students not in the base roster at all are added to the `added` array.
+//  • Existing `added` entries are updated (by rollNumber) if the import includes
+//    a newer version of the same student.
+//
+// Returns { imported, skipped } counts.
+export async function importRosterBatch(sectionId, newStudents) {
+  const baseRoster = SECTIONS[sectionId]?.roster || [];
+  const baseByRoll = new Map(baseRoster.map((s) => [s.rollNumber, s]));
+
+  const current = await getRosterOverrides(sectionId);
+  const addedByRoll = new Map(current.added.map((s) => [s.rollNumber, s]));
+  const removedSet = new Set(current.removedRollNumbers);
+
+  let imported = 0;
+  let skipped = 0;
+
+  for (const student of newStudents) {
+    const roll = student.rollNumber;
+    if (baseByRoll.has(roll) && !removedSet.has(roll)) {
+      // Already in effective roster — nothing to do.
+      skipped++;
+    } else if (removedSet.has(roll)) {
+      // Previously removed — restore by removing from the removed set and
+      // updating the name if the import has a different one.
+      removedSet.delete(roll);
+      if (!baseByRoll.has(roll)) {
+        // Was a custom-added student that got removed; re-add it.
+        addedByRoll.set(roll, student);
+      }
+      imported++;
+    } else {
+      // Brand-new student (not in base roster, not previously added).
+      addedByRoll.set(roll, student);
+      imported++;
+    }
+  }
+
+  await setDoc(doc(db, "rosterOverrides", sectionId), {
+    added: [...addedByRoll.values()],
+    removedRollNumbers: [...removedSet],
+  });
+
+  return { imported, skipped };
 }

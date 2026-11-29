@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "../context/SessionContext";
 import useCountUp from "../useCountUp";
-import { getAllAttendanceForSection, getEffectiveRoster } from "../firestoreHelpers";
+import { getAllAttendanceForSection, getEffectiveRoster, getHolidays } from "../firestoreHelpers";
 import { SECTIONS } from "../data/sections";
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
@@ -12,6 +12,7 @@ export default function Analytics() {
   const [roster, setRoster] = useState([]);
   const [rows, setRows] = useState(null);
   const [totalSessions, setTotalSessions] = useState(0);
+  const [holidays, setHolidays] = useState([]);
   const [sortBy, setSortBy] = useState("pct-asc"); // lowest attendance first, easiest to spot problems
   const [rawRecords, setRawRecords] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -21,33 +22,40 @@ export default function Analytics() {
 
   useEffect(() => {
     if (!sectionId) return;
-    getEffectiveRoster(sectionId).then((r) => {
+    Promise.all([
+      getEffectiveRoster(sectionId),
+      getAllAttendanceForSection(sectionId),
+      getHolidays(sectionId),
+    ]).then(([r, records, holidaysList]) => {
       const sorted = [...r].sort((a, b) => a.rollNumber.localeCompare(b.rollNumber));
       setRoster(sorted);
+      setHolidays(holidaysList || []);
 
-      getAllAttendanceForSection(sectionId).then((records) => {
-        setRawRecords(records);
-        const attended = {};
-        sorted.forEach((s) => (attended[s.rollNumber] = 0));
+      const holidayDates = new Set((holidaysList || []).map((h) => h.date));
+      // Exclude records posted on marked holiday dates from attendance statistics
+      const validRecords = records.filter((rec) => !holidayDates.has(rec.date));
+      setRawRecords(validRecords);
 
-        records.forEach((rec) => {
-          Object.entries(rec.records || {}).forEach(([roll, v]) => {
-            if (getStatus(v) === "present" && roll in attended) {
-              attended[roll] += 1;
-            }
-          });
+      const attended = {};
+      sorted.forEach((s) => (attended[s.rollNumber] = 0));
+
+      validRecords.forEach((rec) => {
+        Object.entries(rec.records || {}).forEach(([roll, v]) => {
+          if (getStatus(v) === "present" && roll in attended) {
+            attended[roll] += 1;
+          }
         });
-
-        const total = records.length;
-        setTotalSessions(total);
-
-        const computed = sorted.map((s) => {
-          const present = attended[s.rollNumber] || 0;
-          const pct = total === 0 ? 0 : (present / total) * 100;
-          return { ...s, present, total, pct };
-        });
-        setRows(computed);
       });
+
+      const total = validRecords.length;
+      setTotalSessions(total);
+
+      const computed = sorted.map((s) => {
+        const present = attended[s.rollNumber] || 0;
+        const pct = total === 0 ? 0 : (present / total) * 100;
+        return { ...s, present, total, pct };
+      });
+      setRows(computed);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId]);
@@ -146,6 +154,7 @@ export default function Analytics() {
           <h1 style={styles.title}>{sectionId} · Analytics</h1>
           <p style={styles.subtitle}>
             {animatedSessions} session{totalSessions === 1 ? "" : "s"} recorded so far
+            {holidays.length > 0 && ` (${holidays.length} holiday${holidays.length === 1 ? "" : "s"} excluded)`}
           </p>
         </div>
         <a href="/dashboard" style={styles.backLink}>← Back to attendance</a>

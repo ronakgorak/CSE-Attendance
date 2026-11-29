@@ -1,7 +1,7 @@
 // src/pages/CalendarView.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "../context/SessionContext";
-import { getAllAttendanceForSection, todayStr } from "../firestoreHelpers";
+import { getAllAttendanceForSection, getHolidays, todayStr } from "../firestoreHelpers";
 import { SECTIONS } from "../data/sections";
 
 const MONTH_NAMES = [
@@ -13,6 +13,7 @@ export default function CalendarView() {
   const { sectionId } = useSession();
   const roster = sectionId ? SECTIONS[sectionId]?.roster || [] : [];
   const [records, setRecords] = useState(null); // raw docs from Firestore
+  const [holidays, setHolidays] = useState([]);
   const [viewYear, setViewYear] = useState(new Date().getFullYear());
   const [viewMonth, setViewMonth] = useState(new Date().getMonth()); // 0-indexed
   const [selectedDate, setSelectedDate] = useState(todayStr());
@@ -20,7 +21,16 @@ export default function CalendarView() {
   useEffect(() => {
     if (!sectionId) return;
     getAllAttendanceForSection(sectionId).then(setRecords);
+    getHolidays(sectionId).then((h) => setHolidays(h || []));
   }, [sectionId]);
+
+  const holidayMap = useMemo(() => {
+    const map = {};
+    (holidays || []).forEach((h) => {
+      map[h.date] = h;
+    });
+    return map;
+  }, [holidays]);
 
   // Group records by date -> { morning: record|null, afternoon: record|null }
   const byDate = useMemo(() => {
@@ -92,6 +102,7 @@ export default function CalendarView() {
           const hasAfternoon = !!info?.afternoon;
           const isSelected = ds === selectedDate;
           const isToday = ds === todayStr();
+          const isHol = !!holidayMap[ds];
 
           return (
             <button
@@ -103,12 +114,14 @@ export default function CalendarView() {
                 "--i": idx % 7,
                 ...(isSelected ? styles.dayCellSelected : {}),
                 ...(isToday && !isSelected ? styles.dayCellToday : {}),
+                ...(isHol && !isSelected ? { background: "rgba(162, 62, 50, 0.06)", borderColor: "rgba(162, 62, 50, 0.3)" } : {}),
               }}
             >
               <span>{day}</span>
               <span style={styles.dots}>
+                {isHol && <span style={{ ...styles.dot, background: "var(--brick)" }} title="Holiday" />}
                 {hasMorning && <span style={{ ...styles.dot, background: "var(--forest)" }} />}
-                {hasAfternoon && <span style={{ ...styles.dot, background: "var(--brick)" }} />}
+                {hasAfternoon && <span style={{ ...styles.dot, background: "#888" }} />}
               </span>
             </button>
           );
@@ -117,12 +130,34 @@ export default function CalendarView() {
 
       <div style={styles.legend}>
         <span><span style={{ ...styles.dot, background: "var(--forest)" }} /> Morning posted</span>
-        <span><span style={{ ...styles.dot, background: "var(--brick)" }} /> Afternoon posted</span>
+        <span><span style={{ ...styles.dot, background: "#888" }} /> Afternoon posted</span>
+        <span><span style={{ ...styles.dot, background: "var(--brick)" }} /> 🏖️ Holiday</span>
       </div>
 
       <div style={styles.detailPanel} className="fade-in-up fade-in-up-delay-3">
         <h3 style={{ margin: "0 0 0.8rem" }}>{selectedDate}</h3>
-        {!selectedDayData && (
+
+        {holidayMap[selectedDate] && (
+          <div
+            style={{
+              background: "rgba(162, 62, 50, 0.08)",
+              padding: "0.6rem 0.8rem",
+              borderRadius: "4px",
+              marginBottom: "0.8rem",
+              border: "1px solid rgba(162, 62, 50, 0.2)",
+              color: "var(--brick)",
+              fontSize: "0.85rem",
+            }}
+          >
+            🏖️ <strong>Holiday</strong>
+            {holidayMap[selectedDate].reason ? ` — ${holidayMap[selectedDate].reason}` : ""}
+            <div style={{ fontSize: "0.75rem", opacity: 0.85, marginTop: "0.2rem" }}>
+              Marked holiday · Excluded from attendance percentage
+            </div>
+          </div>
+        )}
+
+        {!selectedDayData && !holidayMap[selectedDate] && (
           <p style={{ color: "var(--ink-soft)" }}>No attendance posted on this date.</p>
         )}
         {selectedDayData && (
