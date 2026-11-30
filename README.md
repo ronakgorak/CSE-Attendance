@@ -4,7 +4,7 @@ A modern, cloud-native web application and PWA for academic institutions. Enable
 
 ---
 
-Live Preview --- https://cse-attendance-fc436.web.app/login
+Live Preview -> https://cse-attendance-fc436.web.app/login
 
 ---
 
