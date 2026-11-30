@@ -2,9 +2,6 @@
 
 A modern, cloud-native web application and PWA for academic institutions. Enables Class Representatives to record period-by-period attendance with dynamic timetable integration, and empowers institutional faculty with real-time department oversight, automated analytics, and centralized holiday governance.
 
-**Live Production Application:** [https://cse-attendance-fc436.web.app](https://cse-attendance-fc436.web.app)  
-**Preview Channel:** [https://cse-attendance-fc436--timetable-preview-kux4q25r.web.app](https://cse-attendance-fc436--timetable-preview-kux4q25r.web.app)
-
 ---
 
 ## Table of Contents
@@ -18,7 +15,6 @@ A modern, cloud-native web application and PWA for academic institutions. Enable
 - [Security Model](#security-model)
 - [Getting Started (Local Development)](#getting-started-local-development)
 - [Deployment](#deployment)
-- [Project Documentation (Seminar & Proposal)](#project-documentation-seminar--proposal)
 - [Handing This Project Off](#handing-this-project-off)
 
 ---
@@ -191,13 +187,6 @@ firebase deploy --only firestore:rules
 
 ---
 
-## Project Documentation (Seminar & Proposal)
-
-Comprehensive academic project documentation is included directly in the repository:
-- **Presentation Slide Deck (15 Slides):** [`docs/Updated_Roll_Call_PPT_Presentation.md`](docs/Updated_Roll_Call_PPT_Presentation.md)
-- **Academic Project Proposal (14 Sections):** [`docs/Updated_Roll_Call_Project_Proposal.md`](docs/Updated_Roll_Call_Project_Proposal.md)
-
----
 
 ## Handing This Project Off
 
