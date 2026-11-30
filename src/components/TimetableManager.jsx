@@ -18,8 +18,10 @@ export default function TimetableManager({
   currentTimetable,
   onSave,
   onClose,
+  readOnly = false,
+  extraHeader = null,
 }) {
-  const [activeTab, setActiveTab] = useState(() => (currentTimetable?.schedule ? "view" : "media")); // "view" | "media" | "excel"
+  const [activeTab, setActiveTab] = useState(() => (readOnly || currentTimetable?.schedule ? "view" : "media")); // "view" | "media" | "excel"
   const [selectedDay, setSelectedDay] = useState("MON");
   const [schedule, setSchedule] = useState(() => currentTimetable?.schedule || null);
   const [classIncharge, setClassIncharge] = useState(() => currentTimetable?.metadata?.classIncharge || "");
@@ -314,9 +316,11 @@ export default function TimetableManager({
         {/* Header */}
         <div style={styles.modalHeader}>
           <div>
-            <h2 style={styles.modalTitle}>📅 Timetable Manager</h2>
+            <h2 style={styles.modalTitle}>
+              {readOnly ? "📅 Section Timetable" : "📅 Timetable Manager (Faculty)"}
+            </h2>
             <p style={styles.modalSub}>
-              {sectionId} · {semester} Schedule
+              {sectionId} · {semester} {readOnly ? "· Official Faculty Schedule" : "Schedule"}
               {activeAttachment && (
                 <span style={{ marginLeft: "0.6rem", color: "var(--forest)", fontWeight: 600 }}>
                   (📎 {activeAttachment.type === "pdf" ? "PDF Document" : "Photo"} Attached)
@@ -329,36 +333,84 @@ export default function TimetableManager({
           </button>
         </div>
 
+        {readOnly && (
+          <div style={{
+            background: "rgba(15, 118, 110, 0.08)",
+            border: "1px solid rgba(15, 118, 110, 0.25)",
+            borderRadius: "var(--radius-sm)",
+            padding: "0.55rem 0.85rem",
+            marginBottom: "0.9rem",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            fontSize: "0.82rem",
+            color: "var(--primary)",
+            fontWeight: 600,
+          }}>
+            <span>🛡️</span>
+            <span>Official Section Timetable — Authorized and managed by Department Faculty (Read-Only)</span>
+          </div>
+        )}
+
+        {extraHeader && (
+          <div style={{ marginBottom: "1rem" }}>
+            {extraHeader}
+          </div>
+        )}
+
         {/* Tab Toggle */}
-        <div style={styles.tabRow}>
-          <button
-            style={{
-              ...styles.tabBtn,
-              ...(activeTab === "media" ? styles.tabBtnActive : {}),
-            }}
-            onClick={() => setActiveTab("media")}
-          >
-            📷 Photo / PDF Upload
-          </button>
-          <button
-            style={{
-              ...styles.tabBtn,
-              ...(activeTab === "excel" ? styles.tabBtnActive : {}),
-            }}
-            onClick={() => setActiveTab("excel")}
-          >
-            📊 Excel / CSV
-          </button>
-          <button
-            style={{
-              ...styles.tabBtn,
-              ...(activeTab === "view" ? styles.tabBtnActive : {}),
-            }}
-            onClick={() => setActiveTab("view")}
-          >
-            ✏️ Schedule Editor ({schedule ? "Active" : "Empty"})
-          </button>
-        </div>
+        {!readOnly ? (
+          <div style={styles.tabRow}>
+            <button
+              style={{
+                ...styles.tabBtn,
+                ...(activeTab === "media" ? styles.tabBtnActive : {}),
+              }}
+              onClick={() => setActiveTab("media")}
+            >
+              📷 Photo / PDF Upload
+            </button>
+            <button
+              style={{
+                ...styles.tabBtn,
+                ...(activeTab === "excel" ? styles.tabBtnActive : {}),
+              }}
+              onClick={() => setActiveTab("excel")}
+            >
+              📊 Excel / CSV
+            </button>
+            <button
+              style={{
+                ...styles.tabBtn,
+                ...(activeTab === "view" ? styles.tabBtnActive : {}),
+              }}
+              onClick={() => setActiveTab("view")}
+            >
+              ✏️ Schedule Editor ({schedule ? "Active" : "Empty"})
+            </button>
+          </div>
+        ) : activeAttachment ? (
+          <div style={styles.tabRow}>
+            <button
+              style={{
+                ...styles.tabBtn,
+                ...(activeTab === "view" ? styles.tabBtnActive : {}),
+              }}
+              onClick={() => setActiveTab("view")}
+            >
+              📅 Weekly Schedule
+            </button>
+            <button
+              style={{
+                ...styles.tabBtn,
+                ...(activeTab === "media" ? styles.tabBtnActive : {}),
+              }}
+              onClick={() => setActiveTab("media")}
+            >
+              📎 View Official Document ({activeAttachment.type === "pdf" ? "PDF" : "Photo"})
+            </button>
+          </div>
+        ) : null}
 
         {statusMsg && <div style={styles.statusSuccess}>{statusMsg}</div>}
         {uploadError && <div style={styles.statusError}>{uploadError}</div>}
@@ -366,6 +418,43 @@ export default function TimetableManager({
         {/* ─── TAB 1: PHOTO / PDF UPLOAD ─────────────────────────────────── */}
         {activeTab === "media" && (
           <div>
+            {readOnly ? (
+              activeAttachment ? (
+                <div style={styles.uploadCard}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.8rem", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--ink)" }}>
+                      📎 Official Timetable Document ({activeAttachment.name || (activeAttachment.type === "pdf" ? "PDF" : "Photo")})
+                    </span>
+                    <button
+                      type="button"
+                      style={styles.primaryBtn}
+                      onClick={() => setShowFullMedia(true)}
+                    >
+                      🔍 Fullscreen View
+                    </button>
+                  </div>
+                  {activeAttachment.type === "pdf" ? (
+                    <iframe
+                      src={activeAttachment.dataUrl}
+                      title="Timetable PDF"
+                      style={{ width: "100%", height: "450px", border: "1px solid var(--line)", borderRadius: "8px" }}
+                    />
+                  ) : (
+                    <div style={{ textAlign: "center", background: "var(--paper-raised)", padding: "0.8rem", borderRadius: "8px" }}>
+                      <img
+                        src={activeAttachment.dataUrl}
+                        alt="Official Timetable"
+                        style={{ maxWidth: "100%", maxHeight: "420px", objectFit: "contain", borderRadius: "6px" }}
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={styles.emptyPrompt}>
+                  <p style={{ margin: 0, color: "var(--ink-soft)" }}>No document attached to this timetable.</p>
+                </div>
+              )
+            ) : (
             <div style={styles.uploadCard}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "0.6rem" }}>
                 <div>
@@ -599,6 +688,7 @@ export default function TimetableManager({
                 </div>
               )}
             </div>
+            )}
           </div>
         )}
 
@@ -693,32 +783,41 @@ export default function TimetableManager({
           <div>
             {!schedule ? (
               <div style={styles.emptyPrompt}>
-                <p style={{ margin: "0 0 0.5rem", fontSize: "1rem", color: "var(--ink)" }}>
-                  No timetable has been uploaded for <strong>{semester}</strong> yet.
+                <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>📅</div>
+                <p style={{ margin: "0 0 0.4rem", fontSize: "1rem", color: "var(--ink)", fontWeight: 700 }}>
+                  No timetable has been published for <strong>{semester}</strong> yet.
                 </p>
-                <p style={{ fontSize: "0.85rem", color: "var(--ink-soft)", margin: "0 0 1.2rem" }}>
-                  Upload a photo/PDF of your timetable or load the college template to get started!
-                </p>
-                <div style={{ display: "flex", gap: "0.8rem", justifyContent: "center", flexWrap: "wrap" }}>
-                  <button
-                    style={styles.primaryBtn}
-                    onClick={() => setActiveTab("media")}
-                  >
-                    📷 Upload Photo or PDF
-                  </button>
-                  <button
-                    style={styles.outlineBtn}
-                    onClick={handleLoadMRCESample}
-                  >
-                    ⚡ Load MRCE College Template
-                  </button>
-                  <button
-                    style={styles.outlineBtn}
-                    onClick={() => downloadTimetableTemplate(sectionId, semester)}
-                  >
-                    📥 Download Excel Template
-                  </button>
-                </div>
+                {readOnly ? (
+                  <p style={{ fontSize: "0.85rem", color: "var(--ink-soft)", margin: 0 }}>
+                    Official section timetables are configured and published by department faculty.
+                  </p>
+                ) : (
+                  <>
+                    <p style={{ fontSize: "0.85rem", color: "var(--ink-soft)", margin: "0 0 1.2rem" }}>
+                      Upload a photo/PDF of your timetable or load the college template to get started!
+                    </p>
+                    <div style={{ display: "flex", gap: "0.8rem", justifyContent: "center", flexWrap: "wrap" }}>
+                      <button
+                        style={styles.primaryBtn}
+                        onClick={() => setActiveTab("media")}
+                      >
+                        📷 Upload Photo or PDF
+                      </button>
+                      <button
+                        style={styles.outlineBtn}
+                        onClick={handleLoadMRCESample}
+                      >
+                        ⚡ Load MRCE College Template
+                      </button>
+                      <button
+                        style={styles.outlineBtn}
+                        onClick={() => downloadTimetableTemplate(sectionId, semester)}
+                      >
+                        📥 Download Excel Template
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <div>
@@ -739,33 +838,53 @@ export default function TimetableManager({
                 )}
 
                 {/* Meta info (Incharge / Room) */}
-                <div style={styles.metaRow}>
-                  <div style={{ flex: 1, minWidth: "160px" }}>
-                    <label style={styles.label}>Class In-Charge</label>
-                    <input
-                      style={styles.metaInput}
-                      placeholder="e.g. Mr. S. Madhu Kumar"
-                      value={classIncharge}
-                      onChange={(e) => setClassIncharge(e.target.value)}
-                    />
+                {readOnly ? (
+                  (classIncharge || roomNo) && (
+                    <div style={{ display: "flex", gap: "1.2rem", marginBottom: "1rem", flexWrap: "wrap", alignItems: "center", background: "var(--paper-raised)", padding: "0.6rem 0.9rem", borderRadius: "8px" }}>
+                      {classIncharge && (
+                        <span style={{ fontSize: "0.84rem", color: "var(--ink)" }}>
+                          <strong>Class In-Charge:</strong> {classIncharge}
+                        </span>
+                      )}
+                      {roomNo && (
+                        <span style={{ fontSize: "0.84rem", color: "var(--ink)" }}>
+                          <strong>Lecture Hall / Room:</strong> {roomNo}
+                        </span>
+                      )}
+                      <span style={{ fontSize: "0.78rem", color: "var(--forest)", background: "rgba(47,110,82,0.1)", padding: "0.2rem 0.5rem", borderRadius: "4px", fontWeight: 600 }}>
+                        ✓ Faculty Timetable
+                      </span>
+                    </div>
+                  )
+                ) : (
+                  <div style={styles.metaRow}>
+                    <div style={{ flex: 1, minWidth: "160px" }}>
+                      <label style={styles.label}>Class In-Charge</label>
+                      <input
+                        style={styles.metaInput}
+                        placeholder="e.g. Mr. S. Madhu Kumar"
+                        value={classIncharge}
+                        onChange={(e) => setClassIncharge(e.target.value)}
+                      />
+                    </div>
+                    <div style={{ width: "140px" }}>
+                      <label style={styles.label}>Lecture Hall / Room</label>
+                      <input
+                        style={styles.metaInput}
+                        placeholder="e.g. LH 202"
+                        value={roomNo}
+                        onChange={(e) => setRoomNo(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      style={{ ...styles.outlineBtn, alignSelf: "flex-end" }}
+                      onClick={handleSaveEdits}
+                      disabled={saving}
+                    >
+                      {saving ? "Saving…" : "Save Header Info"}
+                    </button>
                   </div>
-                  <div style={{ width: "140px" }}>
-                    <label style={styles.label}>Lecture Hall / Room</label>
-                    <input
-                      style={styles.metaInput}
-                      placeholder="e.g. LH 202"
-                      value={roomNo}
-                      onChange={(e) => setRoomNo(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    style={{ ...styles.outlineBtn, alignSelf: "flex-end" }}
-                    onClick={handleSaveEdits}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving…" : "Save Header Info"}
-                  </button>
-                </div>
+                )}
 
                 {/* Day selector pills */}
                 <div style={styles.dayTabs}>
@@ -793,12 +912,14 @@ export default function TimetableManager({
                     <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                       {DAY_FULL_NAMES[selectedDay]} Classes ({currentDaySlots.length})
                     </h3>
-                    <button
-                      style={styles.addSlotBtn}
-                      onClick={() => handleAddSlot(selectedDay)}
-                    >
-                      + Add Period
-                    </button>
+                    {!readOnly && (
+                      <button
+                        style={styles.addSlotBtn}
+                        onClick={() => handleAddSlot(selectedDay)}
+                      >
+                        + Add Period
+                      </button>
+                    )}
                   </div>
 
                   {currentDaySlots.length === 0 ? (
@@ -824,38 +945,55 @@ export default function TimetableManager({
                           {/* Top Row: Lab/Class badge, Period timing, Duration & Delete */}
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.4rem" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-                              <button
-                                type="button"
-                                style={{
-                                  ...styles.slotTypeBadge(slot.type),
-                                  cursor: "pointer",
-                                  border: "none",
-                                  margin: 0,
-                                }}
-                                onClick={() => {
-                                  const nextType = slot.type === "lab" ? "theory" : "lab";
-                                  updateSlotField(selectedDay, idx, "type", nextType);
-                                  updateSlotField(selectedDay, idx, "hours", nextType === "lab" ? 3 : 1);
-                                }}
-                                title="Click to toggle Lab (3h) or Class (1h)"
-                              >
-                                {slot.type === "lab" ? "🔬 LAB (3h)" : "CLASS (1h)"}
-                              </button>
+                              {readOnly ? (
+                                <span
+                                  style={{
+                                    ...styles.slotTypeBadge(slot.type),
+                                    margin: 0,
+                                  }}
+                                >
+                                  {slot.type === "lab" ? "🔬 LAB (3h)" : "CLASS (1h)"}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  style={{
+                                    ...styles.slotTypeBadge(slot.type),
+                                    cursor: "pointer",
+                                    border: "none",
+                                    margin: 0,
+                                  }}
+                                  onClick={() => {
+                                    const nextType = slot.type === "lab" ? "theory" : "lab";
+                                    updateSlotField(selectedDay, idx, "type", nextType);
+                                    updateSlotField(selectedDay, idx, "hours", nextType === "lab" ? 3 : 1);
+                                  }}
+                                  title="Click to toggle Lab (3h) or Class (1h)"
+                                >
+                                  {slot.type === "lab" ? "🔬 LAB (3h)" : "CLASS (1h)"}
+                                </button>
+                              )}
 
                               <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
                                 <span style={{ fontSize: "0.75rem", color: "var(--ink-soft)" }}>⏰</span>
-                                <input
-                                  style={{
-                                    ...styles.inlineInput,
-                                    width: "190px",
-                                    fontFamily: "var(--mono)",
-                                    fontSize: "0.82rem",
-                                    fontWeight: 600,
-                                  }}
-                                  value={slot.time || ""}
-                                  placeholder="e.g. 09:30 AM - 10:30 AM"
-                                  onChange={(e) => updateSlotField(selectedDay, idx, "time", e.target.value)}
-                                />
+                                {readOnly ? (
+                                  <span style={{ fontFamily: "var(--mono)", fontSize: "0.85rem", fontWeight: 700, color: "var(--ink)" }}>
+                                    {slot.time || "Time not specified"}
+                                  </span>
+                                ) : (
+                                  <input
+                                    style={{
+                                      ...styles.inlineInput,
+                                      width: "190px",
+                                      fontFamily: "var(--mono)",
+                                      fontSize: "0.82rem",
+                                      fontWeight: 600,
+                                    }}
+                                    value={slot.time || ""}
+                                    placeholder="e.g. 09:30 AM - 10:30 AM"
+                                    onChange={(e) => updateSlotField(selectedDay, idx, "time", e.target.value)}
+                                  />
+                                )}
                               </div>
                             </div>
 
@@ -863,58 +1001,81 @@ export default function TimetableManager({
                               <span style={{ fontSize: "0.8rem", color: "var(--ink-soft)", fontFamily: "var(--mono)", fontWeight: 600 }}>
                                 {slot.hours || 1} hr{slot.hours > 1 ? "s" : ""}
                               </span>
-                              <button
-                                style={styles.slotDeleteBtn}
-                                title="Delete period"
-                                onClick={() => handleRemoveSlot(selectedDay, idx)}
-                              >
-                                ✕ Remove
-                              </button>
+                              {!readOnly && (
+                                <button
+                                  style={styles.slotDeleteBtn}
+                                  title="Delete period"
+                                  onClick={() => handleRemoveSlot(selectedDay, idx)}
+                                >
+                                  ✕ Remove
+                                </button>
+                              )}
                             </div>
                           </div>
 
                           {/* Middle Row: Subject Short Code & Full Subject Name */}
-                          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
-                            <input
-                              style={{
-                                ...styles.inlineInput,
-                                fontWeight: 700,
-                                width: "110px",
-                                background: "var(--paper-raised)",
-                              }}
-                              value={slot.subject || ""}
-                              placeholder="Code (e.g. CG)"
-                              onChange={(e) => updateSlotField(selectedDay, idx, "subject", e.target.value)}
-                            />
-                            <input
-                              style={{
-                                ...styles.inlineInput,
-                                flex: 1,
-                                background: "var(--paper-raised)",
-                              }}
-                              value={slot.subjectFull || ""}
-                              placeholder="Full Subject Name (e.g. Computer Graphics)"
-                              onChange={(e) => updateSlotField(selectedDay, idx, "subjectFull", e.target.value)}
-                            />
-                          </div>
+                          {readOnly ? (
+                            <div style={{ display: "flex", gap: "0.6rem", alignItems: "baseline" }}>
+                              <span style={{ fontSize: "1rem", fontWeight: 800, color: "var(--ink)" }}>
+                                {slot.subject || "Subject"}
+                              </span>
+                              {slot.subjectFull && (
+                                <span style={{ fontSize: "0.85rem", color: "var(--ink-soft)" }}>
+                                  · {slot.subjectFull}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+                              <input
+                                style={{
+                                  ...styles.inlineInput,
+                                  fontWeight: 700,
+                                  width: "110px",
+                                  background: "var(--paper-raised)",
+                                }}
+                                value={slot.subject || ""}
+                                placeholder="Code (e.g. CG)"
+                                onChange={(e) => updateSlotField(selectedDay, idx, "subject", e.target.value)}
+                              />
+                              <input
+                                style={{
+                                  ...styles.inlineInput,
+                                  flex: 1,
+                                  background: "var(--paper-raised)",
+                                }}
+                                value={slot.subjectFull || ""}
+                                placeholder="Full Subject Name (e.g. Computer Graphics)"
+                                onChange={(e) => updateSlotField(selectedDay, idx, "subjectFull", e.target.value)}
+                              />
+                            </div>
+                          )}
 
                           {/* Bottom Row: Faculty In-Charge */}
-                          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                            <span style={{ fontSize: "0.78rem", color: "var(--ink-soft)", fontWeight: 600, width: "60px" }}>
-                              Faculty:
-                            </span>
-                            <input
-                              style={{
-                                ...styles.inlineInput,
-                                flex: 1,
-                                color: "var(--ink)",
-                                background: "var(--paper-raised)",
-                              }}
-                              value={slot.faculty || ""}
-                              placeholder="Faculty In-Charge Name (e.g. Mr. S. Madhu Kumar)"
-                              onChange={(e) => updateSlotField(selectedDay, idx, "faculty", e.target.value)}
-                            />
-                          </div>
+                          {readOnly ? (
+                            slot.faculty && (
+                              <div style={{ fontSize: "0.82rem", color: "var(--ink-soft)" }}>
+                                <strong>Faculty:</strong> {slot.faculty}
+                              </div>
+                            )
+                          ) : (
+                            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                              <span style={{ fontSize: "0.78rem", color: "var(--ink-soft)", fontWeight: 600, width: "60px" }}>
+                                Faculty:
+                              </span>
+                              <input
+                                style={{
+                                  ...styles.inlineInput,
+                                  flex: 1,
+                                  color: "var(--ink)",
+                                  background: "var(--paper-raised)",
+                                }}
+                                value={slot.faculty || ""}
+                                placeholder="Faculty In-Charge Name (e.g. Mr. S. Madhu Kumar)"
+                                onChange={(e) => updateSlotField(selectedDay, idx, "faculty", e.target.value)}
+                              />
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -922,23 +1083,35 @@ export default function TimetableManager({
                 </div>
 
                 {/* Footer Actions */}
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: "1.2rem", flexWrap: "wrap", gap: "0.6rem" }}>
-                  <button
-                    style={styles.primaryBtn}
-                    onClick={handleSaveEdits}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving Changes…" : "💾 Save Timetable Changes"}
-                  </button>
+                {readOnly ? (
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "1.2rem" }}>
+                    <button
+                      type="button"
+                      style={styles.primaryBtn}
+                      onClick={onClose}
+                    >
+                      Close Schedule View
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: "1.2rem", flexWrap: "wrap", gap: "0.6rem" }}>
+                    <button
+                      style={styles.primaryBtn}
+                      onClick={handleSaveEdits}
+                      disabled={saving}
+                    >
+                      {saving ? "Saving Changes…" : "💾 Save Timetable Changes"}
+                    </button>
 
-                  <button
-                    style={{ ...styles.outlineBtn, color: "var(--brick)", borderColor: "rgba(162,62,50,0.3)" }}
-                    onClick={handleDelete}
-                    disabled={saving}
-                  >
-                    Clear / Reset Timetable
-                  </button>
-                </div>
+                    <button
+                      style={{ ...styles.outlineBtn, color: "var(--brick)", borderColor: "rgba(162,62,50,0.3)" }}
+                      onClick={handleDelete}
+                      disabled={saving}
+                    >
+                      Clear / Reset Timetable
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

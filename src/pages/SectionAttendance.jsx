@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Sparkles,
   MoreVertical,
+  Eye,
 } from "lucide-react";
 
 import { useSession } from "../context/SessionContext";
@@ -681,7 +682,7 @@ export default function SectionAttendance() {
                   }}
                 >
                   <Calendar size={15} color="var(--primary)" />
-                  <span>{timetable ? "Edit Timetable" : "Upload Timetable"}</span>
+                  <span>View Section Timetable</span>
                 </button>
 
                 <button
@@ -1102,9 +1103,10 @@ export default function SectionAttendance() {
                   type="button"
                   style={styles.textActionBtn}
                   onClick={() => setShowTimetableManager(true)}
+                  title="View official section schedule published by faculty"
                 >
-                  <Settings size={14} style={{ marginRight: "4px" }} />
-                  Manage Timetable
+                  <Eye size={14} style={{ marginRight: "4px" }} />
+                  View Schedule
                 </button>
                 <button
                   type="button"
@@ -1137,16 +1139,12 @@ export default function SectionAttendance() {
                 </div>
               ) : currentDaySlots.length === 0 ? (
                 <div style={styles.emptyDayBox}>
-                  <p style={{ margin: "0 0 0.5rem", color: "var(--text-muted)", fontSize: "0.9rem" }}>
+                  <p style={{ margin: "0 0 0.4rem", color: "var(--text-muted)", fontSize: "0.9rem" }}>
                     No classes scheduled for {DAY_FULL_NAMES[selectedWeekday]} in the timetable.
                   </p>
-                  <button
-                    type="button"
-                    style={styles.btnSecondary}
-                    onClick={() => setShowTimetableManager(true)}
-                  >
-                    + Add Classes to {selectedWeekday}
-                  </button>
+                  <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.8rem", fontStyle: "italic" }}>
+                    Official section timetables are configured and published by Department Faculty.
+                  </p>
                 </div>
               ) : (
                 <div style={styles.periodGrid}>
@@ -1203,28 +1201,41 @@ export default function SectionAttendance() {
             <div style={styles.classicPrompt}>
               <div>
                 <strong style={{ fontSize: "0.95rem", color: "var(--primary)" }}>
-                  📅 Class-by-Class Timetable Mode
+                  {timetable ? "📅 Class-by-Class Timetable Mode" : "📅 Morning / Afternoon Session Mode"}
                 </strong>
                 <p style={{ margin: "0.2rem 0 0", fontSize: "0.85rem", color: "var(--text-muted)" }}>
-                  Upload a photo, PDF, or Excel of your weekly timetable to take attendance period-by-period.
+                  {timetable
+                    ? "Taking attendance in Morning / Afternoon session mode."
+                    : "No official timetable published by department faculty for this semester yet. Taking attendance in Morning / Afternoon session mode."}
                 </p>
               </div>
               <div style={{ display: "flex", gap: "0.6rem" }}>
-                <button
-                  type="button"
-                  style={styles.btnPrimary}
-                  onClick={() => setShowTimetableManager(true)}
-                >
-                  <Sparkles size={15} style={{ marginRight: "6px" }} />
-                  Setup Timetable
-                </button>
-                {timetable && (
+                {timetable ? (
+                  <>
+                    <button
+                      type="button"
+                      style={styles.btnSecondary}
+                      onClick={() => setShowTimetableManager(true)}
+                    >
+                      <Eye size={14} style={{ marginRight: "4px" }} />
+                      View Schedule
+                    </button>
+                    <button
+                      type="button"
+                      style={styles.btnPrimary}
+                      onClick={() => setUseTimetableMode(true)}
+                    >
+                      Back to Timetable Mode
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
                     style={styles.btnSecondary}
-                    onClick={() => setUseTimetableMode(true)}
+                    onClick={() => setShowTimetableManager(true)}
                   >
-                    Back to Timetable Mode
+                    <Eye size={14} style={{ marginRight: "4px" }} />
+                    View Schedule Info
                   </button>
                 )}
               </div>
@@ -1782,12 +1793,13 @@ export default function SectionAttendance() {
         </div>
       </footer>
 
-      {/* ── Timetable Manager Modal ────────────────────────────────────── */}
+      {/* ── Timetable Schedule Modal (Read-Only for Student CRs) ─────── */}
       {showTimetableManager && (
         <TimetableManager
           sectionId={sectionId}
           semester={semester}
           currentTimetable={timetable}
+          readOnly={true}
           onSave={(updated) => {
             setTimetable(updated);
             if (updated?.schedule?.[selectedWeekday]?.length > 0) {

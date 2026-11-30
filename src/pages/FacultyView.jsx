@@ -34,8 +34,12 @@ import {
   getHolidaysForDate,
   markDepartmentHoliday,
   removeDepartmentHoliday,
+  getTimetable,
+  getSemestersForSection,
+  defaultSemesterForSection,
 } from "../firestoreHelpers";
 import ThemeToggle from "../components/ThemeToggle";
+import TimetableManager from "../components/TimetableManager";
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
 const getUpdatedAt = (v) => (typeof v === "string" ? null : v?.updatedAt);
@@ -137,6 +141,48 @@ export default function FacultyView() {
         setLoadingRecords(false);
       });
   }, [date]);
+
+  // Timetable Management State for Faculty
+  const [managingTimetables, setManagingTimetables] = useState(false);
+  const [timetableTargetSection, setTimetableTargetSection] = useState("");
+  const [timetableTargetSem, setTimetableTargetSem] = useState("");
+  const [timetableAvailableSems, setTimetableAvailableSems] = useState([]);
+  const [timetableData, setTimetableData] = useState(null);
+  const [timetableLoading, setTimetableLoading] = useState(false);
+
+  const openTimetableForSection = async (secId, sem = null) => {
+    const sems = getSemestersForSection(secId);
+    const targetSem = sem || (sems.length > 0 ? sems[sems.length - 1] : defaultSemesterForSection(secId));
+    setTimetableTargetSection(secId);
+    setTimetableAvailableSems(sems);
+    setTimetableTargetSem(targetSem);
+    setTimetableLoading(true);
+    setManagingTimetables(true);
+    try {
+      const tt = await getTimetable(secId, targetSem);
+      setTimetableData(tt);
+    } catch (err) {
+      console.error("Failed to load timetable:", err);
+      setTimetableData(null);
+    } finally {
+      setTimetableLoading(false);
+    }
+  };
+
+  const handleTimetableSemesterChange = async (newSem) => {
+    if (!timetableTargetSection) return;
+    setTimetableTargetSem(newSem);
+    setTimetableLoading(true);
+    try {
+      const tt = await getTimetable(timetableTargetSection, newSem);
+      setTimetableData(tt);
+    } catch (err) {
+      console.error("Failed to load timetable:", err);
+      setTimetableData(null);
+    } finally {
+      setTimetableLoading(false);
+    }
+  };
 
   // Holiday Management State
   const [dateHolidays, setDateHolidays] = useState({}); // sectionId -> holiday doc
@@ -756,6 +802,19 @@ export default function FacultyView() {
                 type="button"
                 style={{
                   ...styles.btnNavOutline,
+                  borderColor: "var(--primary-glow)",
+                  color: "var(--primary)",
+                }}
+                onClick={() => openTimetableForSection(activeGroup.ids[0])}
+                title="Configure and manage section timetables"
+              >
+                <Calendar size={14} style={{ marginRight: "4px" }} />
+                Manage Timetables
+              </button>
+              <button
+                type="button"
+                style={{
+                  ...styles.btnNavOutline,
                   ...(isDeptHoliday ? { color: "var(--danger)", borderColor: "var(--danger-border)", background: "rgba(244, 63, 94, 0.08)" } : {}),
                 }}
                 onClick={() => setManagingHoliday((v) => !v)}
@@ -1221,6 +1280,30 @@ export default function FacultyView() {
                       <span style={{ fontSize: "0.78rem", color: isSelected ? "var(--primary)" : "var(--text-muted)", fontWeight: 700 }}>
                         {isSelected ? "▲ Hide Class-by-Class Breakdown" : "▼ View Class-by-Class Roster"}
                       </span>
+                      <button
+                        type="button"
+                        style={{
+                          background: "var(--bg-surface-raised)",
+                          border: "1px solid var(--border-subtle)",
+                          borderRadius: "var(--radius-sm)",
+                          padding: "0.22rem 0.55rem",
+                          fontSize: "0.75rem",
+                          fontWeight: 700,
+                          color: "var(--primary)",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openTimetableForSection(id);
+                        }}
+                        title={`Manage Timetable for ${secMeta.name}`}
+                      >
+                        <Calendar size={12} />
+                        <span>Timetable</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -1453,6 +1536,89 @@ export default function FacultyView() {
             </div>
           )}
         </div>
+      )}
+
+      {/* ── Timetable Manager Modal for Faculty ── */}
+      {managingTimetables && (
+        <TimetableManager
+          key={`${timetableTargetSection}_${timetableTargetSem}`}
+          sectionId={timetableTargetSection}
+          semester={timetableTargetSem}
+          currentTimetable={timetableData}
+          readOnly={false}
+          onSave={(updated) => {
+            setTimetableData(updated);
+            setToastMsg(`Timetable successfully saved for ${SECTIONS[timetableTargetSection]?.name || timetableTargetSection} (${timetableTargetSem})!`);
+            setTimeout(() => setToastMsg(""), 3000);
+          }}
+          onClose={() => setManagingTimetables(false)}
+          extraHeader={
+            <div style={{
+              background: "var(--bg-surface-raised)",
+              padding: "0.8rem 1rem",
+              borderRadius: "var(--radius-md)",
+              border: "1px solid var(--border-subtle)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.6rem",
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)" }}>
+                  ADMINISTERING SECTION:
+                </span>
+                {timetableAvailableSems.length > 0 && (
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                    <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Semester:</span>
+                    <select
+                      value={timetableTargetSem}
+                      onChange={(e) => handleTimetableSemesterChange(e.target.value)}
+                      style={{
+                        padding: "0.25rem 0.6rem",
+                        borderRadius: "var(--radius-sm)",
+                        border: "1px solid var(--border-subtle)",
+                        background: "var(--bg-surface)",
+                        color: "var(--text-main)",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {timetableAvailableSems.map((sem) => (
+                        <option key={sem} value={sem}>{sem}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                {activeGroup?.ids.map((id) => {
+                  const isCur = timetableTargetSection === id;
+                  const secMeta = SECTIONS[id] || { name: id };
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      style={{
+                        padding: "0.35rem 0.75rem",
+                        borderRadius: "var(--radius-sm)",
+                        fontSize: "0.8rem",
+                        fontWeight: isCur ? 700 : 500,
+                        border: isCur ? "2px solid var(--primary)" : "1px solid var(--border-subtle)",
+                        background: isCur ? "var(--primary-light)" : "var(--bg-surface)",
+                        color: isCur ? "var(--primary)" : "var(--text-main)",
+                        cursor: "pointer",
+                        transition: "all 0.15s ease",
+                      }}
+                      onClick={() => openTimetableForSection(id, timetableTargetSem)}
+                    >
+                      {secMeta.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          }
+        />
       )}
     </div>
   );
@@ -1782,7 +1948,8 @@ const styles = {
   },
   secCardFooter: {
     display: "flex",
-    justifyContent: "center",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingTop: "0.6rem",
     borderTop: "1px solid var(--border-subtle)",
   },
