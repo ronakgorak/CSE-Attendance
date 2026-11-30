@@ -1299,7 +1299,7 @@ export default function FacultyView() {
                           e.stopPropagation();
                           openTimetableForSection(id);
                         }}
-                        title={`Manage Timetable for ${secMeta.name}`}
+                        title={`Manage Timetable for ${sectionLabels[id] || id}`}
                       >
                         <Calendar size={12} />
                         <span>Timetable</span>
@@ -1548,7 +1548,7 @@ export default function FacultyView() {
           readOnly={false}
           onSave={(updated) => {
             setTimetableData(updated);
-            setToastMsg(`Timetable successfully saved for ${SECTIONS[timetableTargetSection]?.name || timetableTargetSection} (${timetableTargetSem})!`);
+            setToastMsg(`Timetable successfully saved for ${sectionLabels[timetableTargetSection] || timetableTargetSection} (${timetableTargetSem})!`);
             setTimeout(() => setToastMsg(""), 3000);
           }}
           onClose={() => setManagingTimetables(false)}
@@ -1593,7 +1593,7 @@ export default function FacultyView() {
               <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                 {activeGroup?.ids.map((id) => {
                   const isCur = timetableTargetSection === id;
-                  const secMeta = SECTIONS[id] || { name: id };
+                  const secName = sectionLabels[id] || id;
                   return (
                     <button
                       key={id}
@@ -1611,7 +1611,7 @@ export default function FacultyView() {
                       }}
                       onClick={() => openTimetableForSection(id, timetableTargetSem)}
                     >
-                      {secMeta.name}
+                      {secName}
                     </button>
                   );
                 })}
