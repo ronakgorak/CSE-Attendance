@@ -1,190 +1,213 @@
 # Roll Call — Smart Attendance Management System
 
-A web app for Class Representatives to take daily attendance and for faculty to view it live, without paper registers or manual reporting.
+A modern, cloud-native web application and PWA for academic institutions. Enables Class Representatives to record period-by-period attendance with dynamic timetable integration, and empowers institutional faculty with real-time department oversight, automated analytics, and centralized holiday governance.
 
-**Live app:** https://cse-attendance-fc436.web.app
+**Live Production Application:** [https://cse-attendance-fc436.web.app](https://cse-attendance-fc436.web.app)  
+**Preview Channel:** [https://cse-attendance-fc436--timetable-preview-kux4q25r.web.app](https://cse-attendance-fc436--timetable-preview-kux4q25r.web.app)
 
 ---
 
 ## Table of Contents
 
-- [What This Is](#what-this-is)
-- [Who Uses What](#who-uses-what)
-- [Features](#features)
+- [Overview & Architecture](#overview--architecture)
+- [Key Features](#key-features)
+- [User Roles & Permissions](#user-roles--permissions)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Data Model (Firestore)](#data-model-firestore)
 - [Security Model](#security-model)
 - [Getting Started (Local Development)](#getting-started-local-development)
 - [Deployment](#deployment)
-- [Adding a New Year / Department / Section](#adding-a-new-year--department--section)
-- [Known Limitations](#known-limitations)
+- [Project Documentation (Seminar & Proposal)](#project-documentation-seminar--proposal)
 - [Handing This Project Off](#handing-this-project-off)
 
 ---
 
-## What This Is
+## Overview & Architecture
 
-Roll Call replaces the paper attendance register with a live, web-based system:
+Roll Call replaces paper attendance registers with a centralized, period-accurate cloud ecosystem:
 
-- A **Class Representative (CR)** marks students present/absent each session and posts it.
-- **Faculty** view attendance for any department/section instantly, with no login beyond a shared department PIN — no waiting for a CR to report numbers manually.
-- Every update goes straight to a live database (Firestore), so what faculty see is always current.
+- **Class Representative (CR) Entry:** Interactive present/absent roll call aligned with live weekly class schedules (subject, instructor, room, timings). Includes instant WhatsApp absentee broadcast generation and Excel/CSV bulk roster imports.
+- **Dynamic Timetables & Multimodal Parsing:** Build period slots manually or upload a timetable photo to let vision OCR parse and configure the weekly schedule automatically.
+- **Faculty & Department Governance:** Department-PIN-gated dashboard showing live section attendance, class status indicators, and department-wide multi-day holiday scheduling with automated student lockout.
+- **Real-Time Database (Firestore):** Sub-second synchronization ensures faculty see live roll call updates as soon as CRs submit.
+- **Progressive Web App (PWA):** Fully installable on iOS, Android, and Desktop with offline shell caching.
 
-## Who Uses What
+---
 
-The single login screen (`/login`) has a toggle for two roles:
+## Key Features
 
-| Role | Access | What they do |
-|---|---|---|
-| **Class Representative** | Their own section only, via a PIN | Mark and post attendance, manage their roster, view analytics/history for their section |
-| **Faculty** | Any department, via a department PIN | View live attendance across all sections in a department, export monthly reports |
+- **Class-by-Class Timetable Tracking** — Period-by-period attendance recording with granular metadata (Subject, Faculty Instructor, Lecture Hall, and Start/End times).
+- **Segmented Weekday Navigation** — Interactive tabs (`MON` through `SAT`) displaying live slot count badges and status markers (`CLASS`, `LAB`, `Pending`, `Selected`).
+- **AI-Assisted Timetable Ingestion** — Upload a photo or screenshot of a physical college timetable circular; OCR vision extraction automatically parses slots into the Firestore database.
+- **Dual Attendance Modes** — Seamlessly toggle between modern **Timetable Mode** (period-wise) and legacy **AM/PM Mode** (half-day).
+- **🏖️ Centralized Institutional Holiday Governance** — Managed exclusively by Faculty with quick presets (`1 Day`, `2 Days`, `3 Days`, `5 Days`, `1 Week`, `10 Days`) and custom date ranges. Holidays automatically cascade across sections and lock student-side roll call to prevent falsification.
+- **Fair Analytics Normalization** — Sanctioned holidays and Sundays are excluded from attendance percentage denominators so students are not penalized.
+- **📅 Semester-Wise Attendance Separation** — Independent tracking per semester (e.g., Sem 5 vs. Sem 6 for III Year) with separate timetables and analytics.
+- **WhatsApp Absentee Broadcast Generator** — Formats an instant, copy-ready WhatsApp text summary of absent roll numbers for parent communication and department groups.
+- **📁 Bulk Roster Onboarding (Excel / CSV)** — Import complete student rosters directly from `.xlsx`, `.xls`, or `.csv` spreadsheets with header auto-detection and validation.
+- **🌙 System-Aware Dark Mode** — Full Dark/Light theme engine with persistent local storage and CSS custom properties.
+- **Academic Year Promotion Engine** — One-click promotion (e.g., III-CSE-B $\rightarrow$ IV-CSE-B) that copies student rosters to a clean new academic year register.
+- **Interactive Calendar & Audit History** — Visual monthly grid with drill-down views displaying exact period logs, instructors, and submission timestamps.
 
-## Features
+---
 
-- **Attendance marking** — toggle each student present/absent for Morning or Afternoon sessions, with per-student timestamps
-- **Present/Absent split view** — posted attendance is shown as two clear lists, not one mixed table
-- **📅 Semester-wise attendance separation** — track attendance per semester (e.g. Sem 5 vs Sem 6 for III Year). CRs select the active semester when posting; Analytics calculates separate percentages per semester with a one-click semester switcher and cumulative overview
-- **Roster management & single student add/remove** — add or remove individual students directly in the app without editing code
-- **📁 Bulk roster upload (CSV / Excel)** — import complete class lists from `.csv`, `.xlsx`, or `.xls` files with automatic header detection, validation, preview, and batch Firestore sync
-- **🏖️ Holiday / no-class marking** — mark any date as a holiday with an optional reason; automatically excludes those sessions from Analytics percentages and highlights them on the Calendar
-- **Dynamic section registration** — CRs can register a brand-new Year + Department + Section from the login screen; it gets its own roster and PIN automatically, no redeployment needed
-- **Academic year promotion** — promote a section to the next year (e.g. III → IV Year) with one click, copying the current roster to a clean slate
-- **Analytics** — per-student present/total counts and attendance percentage (excluding holidays), sortable
-- **Monthly attendance export** — downloads a CSV formatted like a register: one row per student, one column per date+session that occurred that month, with Present/Total/% totals
-- **Calendar history** — browse any past date to see morning/afternoon attendance and holiday status
-- **Faculty View** — read-only, department-PIN-gated dashboard showing all sections in a Year+Department at once
-- **Self-service PIN changes** — both CRs and faculty can change their own PIN in-app at any time; nobody needs a developer to reset access
+## User Roles & Permissions
+
+The login portal (`/login`) separates responsibilities into two distinct roles:
+
+| Capability | Class Representative (Student CR) | Institutional Faculty / Management |
+| :--- | :---: | :---: |
+| **Authentication** | Section-specific 4-digit PIN | Secure Department-level PIN gateway |
+| **Daily Attendance** | Mark period slots or AM/PM sessions | Strictly Read-Only (Cannot tamper with student marks) |
+| **Timetable Schedule** | Configure, edit, and AI-import weekly slots | View active section timetables |
+| **Roster Maintenance** | Add/remove students, bulk Excel import, PIN reset | Audit aggregate student enrollment |
+| **Holiday Governance** | Read-Only notice (Roll call locked on holidays) | **Full Authority:** Declare/remove department or college holidays |
+| **Academic Promotion** | Promote section to subsequent academic year | Monitor multi-year cohorts (I, II, III, IV Year) |
+| **Reporting & Export** | WhatsApp summary, CSV export | Department-wide cross-section audit summaries & Excel/PDF export |
+
+---
 
 ## Tech Stack
 
-| Layer | Choice | Why |
+| Layer | Choice | Rationale |
 |---|---|---|
-| Frontend | React 19 + Vite | Fast dev server, component reuse across CR/Faculty views |
-| Routing | react-router-dom v7 | Client-side routing between login, dashboard, analytics, calendar, faculty |
-| Database | Firebase Firestore | Real-time reads — faculty see updates without refreshing |
-| Hosting | Firebase Hosting | Free (Spark plan) static hosting, one-command deploys |
-| Icons | lucide-react | Consistent icon set across the UI |
-| Export | `xlsx`, `jspdf` + `jspdf-autotable` | Excel and PDF export from Faculty View |
+| **Frontend** | React 19 + Vite | High-performance component-driven architecture with fast HMR |
+| **Routing** | React Router v7 | Seamless client-side SPA navigation with protected route guards |
+| **Database** | Google Cloud Firestore | Real-time NoSQL document store with batched writes and offline persistence |
+| **Hosting** | Firebase Hosting | Global Edge CDN hosting with multi-channel preview capabilities |
+| **Design & Theming** | CSS Variables + Modules | High-contrast Dark/Light theme switching with zero runtime overhead |
+| **Iconography** | Lucide React | Modern, consistent vector icons |
+| **Export & PWA** | `xlsx`, `jspdf`, `vite-plugin-pwa` | Excel/CSV/PDF exports and installable application manifest |
+
+---
 
 ## Project Structure
 
 ```
 cse-attendance/
+├── docs/
+│   ├── Updated_Roll_Call_PPT_Presentation.md   # Complete 15-slide presentation text
+│   └── Updated_Roll_Call_Project_Proposal.md   # Comprehensive 14-section project proposal
 ├── src/
-│   ├── pages/
-│   │   ├── Login.jsx              # Dual-role (CR / Faculty) sign-in
-│   │   ├── SectionAttendance.jsx  # CR dashboard — mark & post attendance
-│   │   ├── FacultyView.jsx        # Faculty dashboard, PIN-gated per department
-│   │   ├── Analytics.jsx          # Per-student stats + monthly export
-│   │   └── CalendarView.jsx       # Browse attendance history by date
 │   ├── components/
-│   │   ├── ProtectedRoute.jsx     # Redirects to /login if not signed in as a CR
-│   │   ├── Crest.jsx              # Seal/crest icon used on posted confirmations
-│   │   └── RollCallIllustration.jsx
+│   │   ├── TimetableManager.jsx   # Weekly period builder & AI photo timetable parser
+│   │   ├── ThemeToggle.jsx        # Dark / Light mode switch
+│   │   ├── InstallAppBanner.jsx   # PWA prompt banner
+│   │   └── ProtectedRoute.jsx     # Client-side session route guard
 │   ├── context/
-│   │   └── SessionContext.jsx     # Tracks the logged-in CR's sectionId
-│   ├── data/
-│   │   ├── sections.js            # Registry of the original hardcoded sections
-│   │   ├── sectionPins.js         # PINs for those hardcoded sections
-│   │   └── *.json                 # Roster files (roll number + name) per section
-│   ├── firebase.js                # Firebase app initialization (reads .env)
-│   ├── firestoreHelpers.js        # All Firestore reads/writes live here
-│   └── App.jsx                    # Route definitions
-├── firestore.rules                # Security rules — see below
-├── firebase.json / .firebaserc    # Firebase Hosting config
-└── .env.example                   # Template for required environment variables
+│   │   ├── SessionContext.jsx     # CR & Faculty active authentication state
+│   │   └── ThemeContext.jsx       # Dark/Light theme provider with localStorage sync
+│   ├── pages/
+│   │   ├── Login.jsx              # Dual-role authentication & section registration
+│   │   ├── SectionAttendance.jsx  # Student CR dashboard (Timetable slots, roll call, WhatsApp broadcast)
+│   │   ├── FacultyView.jsx        # Department dashboard & centralized holiday duration manager
+│   │   ├── Analytics.jsx          # Student-wise percentage calculations & CSV export
+│   │   └── CalendarView.jsx       # Monthly visual attendance history & session audit logs
+│   ├── firestoreHelpers.js        # Firestore CRUD, batched writes, and holiday cascading
+│   ├── timetableHelpers.js        # Weekday slot resolvers and timetable validation
+│   └── index.css                  # Design tokens, CSS variables, and responsive mobile overrides
+├── firestore.rules                # Cloud Firestore security rules
+└── firebase.json                  # Firebase Hosting and deploy configuration
 ```
+
+---
 
 ## Data Model (Firestore)
 
-| Collection | Document ID | Holds |
+| Collection | Document ID Pattern | Data Contained |
 |---|---|---|
-| `attendance` | `{sectionId}_{date}_{session}` | Who was present/absent for one section, one date, one session |
-| `customSections` | `{sectionId}` | Sections registered at runtime (label + PIN) that weren't hardcoded in `sections.js` |
-| `sectionPinOverrides` | `{sectionId}` | A CR's changed PIN, which always takes priority over the hardcoded or registered one |
-| `rosterOverrides` | `{sectionId}` | Students added/removed from a section's roster after the original JSON file |
-| `departmentAccess` | `{Year-Dept}` (e.g. `III-CSE`) | The PIN gating Faculty View for that department |
-| `holidays` | `{sectionId}_{date}` | Marked holiday date with reason (excluded from Analytics) |
+| `attendance` | `{sectionId}_{date}_{session}` | Roll call record (present/absent map, student timestamps, subject, instructor) |
+| `timetables` | `{sectionId}_{semester}` | Weekly period slot definitions per weekday (`MON`–`SAT`) |
+| `holidays` | `{sectionId}_{date}` | Sanctioned institutional holiday, start/end dates, reason, and marked-by role |
+| `sections` / `customSections` | `{sectionId}` | Registered sections (Year, Dept, Section, PIN, default roster) |
+| `sectionPinOverrides` | `{sectionId}` | Self-service PIN override for a class section |
+| `rosterOverrides` | `{sectionId}` | Real-time additions/removals to a section's student roster |
+| `departmentAccess` | `{Year-Dept}` (e.g. `III-CSE`)| Department-level passkey gating Faculty View access |
 
-`sectionId` always follows the pattern `YEAR-DEPT-SECTION`, e.g. `III-CSE-A`.
+---
 
 ## Security Model
 
-**Important — read this before treating it as production-grade for a large institution.**
+- **Authentication:** Role-based numeric PIN verification checked against Firestore documents (`sectionPinOverrides` and `departmentAccess`).
+- **Data Protection:** Class Representatives can only record and edit attendance for active regular instructional sessions; holiday dates marked by Faculty automatically lock out attendance submission and modification.
+- **Faculty Integrity:** Faculty accounts operate with strictly read-only access to attendance records, preventing accidental administrative alteration of student marks.
+- **Production Recommendation:** For large enterprise university deployments, pair the PIN gateway with Firebase Authentication (Email/Password or Campus SSO) and enforce role-based claims in `firestore.rules`.
 
-This app does **not** use real user accounts (Firebase Authentication). Instead:
-
-- A CR or faculty member enters a PIN, which is checked **in the browser** against the value stored in Firestore.
-- Firestore's security rules (`firestore.rules`) only check that writes have the *right shape* (correct fields, valid session names, etc.) — they don't verify the PIN server-side.
-- This means someone with browser developer tools could, in theory, write directly to Firestore and bypass the PIN check entirely.
-
-This is an intentional, documented tradeoff appropriate for a **class-trust environment** (a college project, not a bank). If this is adopted more widely across the college, the recommended upgrade path is:
-
-1. Replace PIN-in-Firestore with real Firebase Authentication (email/password or Google sign-in per CR).
-2. Rewrite Firestore rules to check `request.auth.uid` against a role stored per user, instead of trusting the shape of the incoming write.
+---
 
 ## Getting Started (Local Development)
 
-**Prerequisites:** Node.js 18+, a Firebase project (or access to the existing one).
+**Prerequisites:** Node.js 18+ and a Firebase project with Cloud Firestore enabled.
 
 ```bash
-git clone <your-repo-url>
-cd cse-attendance
+# 1. Clone the repository
+git clone https://github.com/ronakgorak/CSE-Attendance.git
+cd CSE-Attendance
+
+# 2. Install dependencies
 npm install
+
+# 3. Configure environment variables
 cp .env.example .env
 ```
 
-Fill in `.env` with your Firebase project's config values (Firebase Console → Project Settings → General → Your apps):
+Populate `.env` with your Firebase project credentials:
 
-```
-VITE_FIREBASE_API_KEY=
-VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=
-VITE_FIREBASE_STORAGE_BUCKET=
-VITE_FIREBASE_MESSAGING_SENDER_ID=
-VITE_FIREBASE_APP_ID=
+```ini
+VITE_FIREBASE_API_KEY=your_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
+VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
+VITE_FIREBASE_APP_ID=your_app_id
 ```
 
-Then run the dev server:
+Start the Vite development server:
 
 ```bash
 npm run dev
 ```
 
-Open the printed `localhost` URL. Changes hot-reload automatically.
+---
 
 ## Deployment
+
+Deploy both frontend hosting and security rules with one command:
 
 ```bash
 npm run build
 firebase deploy
 ```
 
-`firebase.json` is configured with both `hosting` and `firestore.rules`, so `firebase deploy` automatically deploys the built frontend and updates Firestore security rules together in one command. (To deploy only one or the other, use `--only hosting` or `--only firestore:rules`.)
+To deploy only specific components:
+```bash
+# Deploy only hosting
+firebase deploy --only hosting
 
-## Adding a New Year / Department / Section
-
-No code changes needed — from the login screen, click **"+ Register new year / department"**, fill in the Year, Department, Division, and a PIN. It's saved to Firestore immediately and appears in the login dropdowns for everyone from then on.
-
-(The original six `III-CSE-A` through `III-CSE-F` sections are hardcoded in `src/data/sections.js` / `sectionPins.js` because they existed before this feature was built — they still work identically to registered ones.)
-
-## Known Limitations
-
-- **No offline support** — the app needs an internet connection; there's no local caching or sync-on-reconnect.
-- **No true "remarks" field** — some Faculty View builds show a Remarks column, but nothing in the app lets a CR actually enter one yet.
-- **PIN security is client-side** — see [Security Model](#security-model) above.
-- **Concurrent edits use last-write-wins** — if two people somehow post the same section/date/session simultaneously, the second write silently overwrites the first. Not a real-world issue with one CR per section.
-
-## Handing This Project Off
-
-If you're transferring this project (e.g., graduating and passing it to the department):
-
-1. Add a college-owned Google account as **Owner** on the Firebase project (Firebase Console → Project Settings → Users and permissions) — this controls the live URL and database.
-2. Transfer or add the college's GitHub account to this repository.
-3. Reset every PIN (section and department) before handoff, since PINs used during development/testing are widely known.
-4. Confirm the new owner can actually log into both Firebase Console and GitHub before removing your own access.
+# Deploy only Firestore security rules
+firebase deploy --only firestore:rules
+```
 
 ---
 
-*Built as a college project. Contributions and improvements welcome.*
+## Project Documentation (Seminar & Proposal)
+
+Comprehensive academic project documentation is included directly in the repository:
+- **Presentation Slide Deck (15 Slides):** [`docs/Updated_Roll_Call_PPT_Presentation.md`](docs/Updated_Roll_Call_PPT_Presentation.md)
+- **Academic Project Proposal (14 Sections):** [`docs/Updated_Roll_Call_Project_Proposal.md`](docs/Updated_Roll_Call_Project_Proposal.md)
+
+---
+
+## Handing This Project Off
+
+When transitioning this project to departmental administrators or incoming class representatives:
+
+1. **Firebase Project Ownership:** Add the institutional Google Account as **Owner** in Firebase Console (`Project Settings` $\rightarrow$ `Users and permissions`).
+2. **Repository Transfer:** Transfer or grant administrative rights on the GitHub repository.
+3. **PIN Refresh:** Use the in-app *Change PIN* feature to reset section PINs and the department passkey.
+4. **Academic Promotion:** At the start of a new academic year, use the *Promote Section* button in the top-right menu to advance student rosters into the subsequent academic year.
+
+---
+
+*Developed by Ronak Gorak · B.Tech Computer Science & Engineering.*
