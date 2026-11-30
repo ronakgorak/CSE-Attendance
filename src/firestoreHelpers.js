@@ -1,5 +1,5 @@
 // src/firestoreHelpers.js
-import { doc, setDoc, getDoc, deleteDoc, serverTimestamp, collection, query, where, getDocs } from "firebase/firestore";
+import { doc, setDoc, getDoc, deleteDoc, serverTimestamp, collection, query, where, getDocs, writeBatch } from "firebase/firestore";
 import { db } from "./firebase";
 import { SECTIONS } from "./data/sections";
 import { SECTION_PINS } from "./data/sectionPins";
@@ -34,9 +34,9 @@ export function defaultSemesterForSection(sectionId) {
   return list[0]; // defaults to the odd/first semester of that year, e.g. Sem 5 for III Year
 }
 
-export async function saveAttendance(sectionId, dateStr, session, records, teacherUid, semester) {
+export async function saveAttendance(sectionId, dateStr, session, records, teacherUid, semester, classDetails = null) {
   const id = attendanceDocId(sectionId, dateStr, session);
-  await setDoc(doc(db, "attendance", id), {
+  const data = {
     sectionId,
     date: dateStr,
     session,
@@ -44,13 +44,35 @@ export async function saveAttendance(sectionId, dateStr, session, records, teach
     teacherUid,
     semester: semester || defaultSemesterForSection(sectionId),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (classDetails) {
+    data.classDetails = classDetails; // { subject, subjectFull, subjectCode, faculty, type, hours }
+  }
+  await setDoc(doc(db, "attendance", id), data);
 }
 
 export async function getAttendance(sectionId, dateStr, session) {
   const id = attendanceDocId(sectionId, dateStr, session);
   const snap = await getDoc(doc(db, "attendance", id));
   return snap.exists() ? snap.data() : null;
+}
+
+// Fetch all attendance records posted across all sections on a specific date (supports class-by-class timetable slots)
+export async function getAttendanceByDate(dateStr) {
+  const q = query(collection(db, "attendance"), where("date", "==", dateStr));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data());
+}
+
+// Fetch all attendance records posted for a section on a specific date (all periods/sessions)
+export async function getAttendanceForSectionOnDate(sectionId, dateStr) {
+  const q = query(
+    collection(db, "attendance"),
+    where("sectionId", "==", sectionId),
+    where("date", "==", dateStr)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data());
 }
 
 // Default to Morning before noon, Afternoon after — CR can still switch manually.
@@ -265,19 +287,121 @@ export function holidayDocId(sectionId, date) {
   return `${sectionId}_${date}`;
 }
 
+export function getDatesInRange(startDate, endDate) {
+  const dates = [];
+  if (!startDate) return [];
+  if (!endDate || endDate < startDate) return [startDate];
+  let curr = new Date(startDate + "T00:00:00");
+  const end = new Date(endDate + "T00:00:00");
+  while (curr <= end) {
+    const y = curr.getFullYear();
+    const m = String(curr.getMonth() + 1).padStart(2, "0");
+    const d = String(curr.getDate()).padStart(2, "0");
+    dates.push(`${y}-${m}-${d}`);
+    curr.setDate(curr.getDate() + 1);
+  }
+  return dates;
+}
+
 export async function markHoliday(sectionId, date, reason = "") {
-  const id = holidayDocId(sectionId, date);
-  await setDoc(doc(db, "holidays", id), {
-    sectionId,
-    date,
-    reason: reason.trim(),
-    markedAt: serverTimestamp(),
-  });
+  return markHolidayRange(sectionId, date, date, reason);
+}
+
+export async function markHolidayRange(sectionId, startDate, endDate, reason = "") {
+  const dates = getDatesInRange(startDate, endDate || startDate);
+  const batch = writeBatch(db);
+  for (const d of dates) {
+    const id = holidayDocId(sectionId, d);
+    batch.set(doc(db, "holidays", id), {
+      sectionId,
+      date: d,
+      startDate,
+      endDate: endDate || startDate,
+      reason: reason.trim(),
+      markedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+  return dates.length;
 }
 
 export async function removeHoliday(sectionId, date) {
   const id = holidayDocId(sectionId, date);
   await deleteDoc(doc(db, "holidays", id));
+}
+
+export async function removeHolidayRange(sectionId, startDate, endDate) {
+  const dates = getDatesInRange(startDate, endDate || startDate);
+  const batch = writeBatch(db);
+  for (const d of dates) {
+    const id = holidayDocId(sectionId, d);
+    batch.delete(doc(db, "holidays", id));
+  }
+  await batch.commit();
+  return dates.length;
+}
+
+export async function getHolidayDoc(sectionId, date) {
+  const id = holidayDocId(sectionId, date);
+  const snap = await getDoc(doc(db, "holidays", id));
+  return snap.exists() ? snap.data() : null;
+}
+
+export async function getHolidaysForDate(date) {
+  if (!date) return [];
+  const q = query(collection(db, "holidays"), where("date", "==", date));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data());
+}
+
+export async function markDepartmentHoliday(sectionIds, startDate, endDate, reason = "") {
+  const dates = getDatesInRange(startDate, endDate || startDate);
+  let batch = writeBatch(db);
+  let count = 0;
+  for (const secId of sectionIds) {
+    for (const d of dates) {
+      const id = holidayDocId(secId, d);
+      batch.set(doc(db, "holidays", id), {
+        sectionId: secId,
+        date: d,
+        startDate,
+        endDate: endDate || startDate,
+        reason: reason.trim(),
+        markedBy: "faculty",
+        markedAt: serverTimestamp(),
+      });
+      count++;
+      if (count % 400 === 0) {
+        await batch.commit();
+        batch = writeBatch(db);
+      }
+    }
+  }
+  if (count % 400 !== 0) {
+    await batch.commit();
+  }
+  return { sectionsCount: sectionIds.length, daysCount: dates.length };
+}
+
+export async function removeDepartmentHoliday(sectionIds, startDate, endDate) {
+  const dates = getDatesInRange(startDate, endDate || startDate);
+  let batch = writeBatch(db);
+  let count = 0;
+  for (const secId of sectionIds) {
+    for (const d of dates) {
+      const id = holidayDocId(secId, d);
+      batch.delete(doc(db, "holidays", id));
+      count++;
+      if (count % 400 === 0) {
+        await batch.commit();
+        batch = writeBatch(db);
+      }
+    }
+  }
+  if (count % 400 !== 0) {
+    await batch.commit();
+  }
+  return { sectionsCount: sectionIds.length, daysCount: dates.length };
 }
 
 export async function getHolidays(sectionId) {
@@ -287,6 +411,10 @@ export async function getHolidays(sectionId) {
 }
 
 export async function isHoliday(sectionId, date) {
+  if (date) {
+    const d = new Date(date + "T00:00:00");
+    if (d.getDay() === 0) return true; // Sunday is always a weekly off / holiday
+  }
   const id = holidayDocId(sectionId, date);
   const snap = await getDoc(doc(db, "holidays", id));
   return snap.exists();
@@ -343,4 +471,34 @@ export async function importRosterBatch(sectionId, newStudents) {
   });
 
   return { imported, skipped };
+}
+
+// ─── Timetable Management ────────────────────────────────────────────────────
+// Each section and semester has one timetable document in `timetables`.
+// Document ID: `${sectionId}_${semester}` (e.g., "III-CSE-B_Sem 5")
+
+export function timetableDocId(sectionId, semester) {
+  return `${sectionId}_${semester}`;
+}
+
+export async function saveTimetable(sectionId, semester, schedule, metadata = {}) {
+  const id = timetableDocId(sectionId, semester);
+  await setDoc(doc(db, "timetables", id), {
+    sectionId,
+    semester,
+    schedule, // { MON: [...slots], TUE: [...slots], ... }
+    metadata, // { classIncharge, room, ... }
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function getTimetable(sectionId, semester) {
+  const id = timetableDocId(sectionId, semester);
+  const snap = await getDoc(doc(db, "timetables", id));
+  return snap.exists() ? snap.data() : null;
+}
+
+export async function deleteTimetable(sectionId, semester) {
+  const id = timetableDocId(sectionId, semester);
+  await deleteDoc(doc(db, "timetables", id));
 }

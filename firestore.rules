@@ -10,16 +10,12 @@ service cloud.firestore {
 
       // Write: basic shape-check only, for ANY section (built-in or
       // dynamically registered from the login page).
-      // NOTE: this is basic sanity-checking, not real authentication —
-      // since CR login is just a PIN checked in the browser, anyone who
-      // opens devtools could still write directly to Firestore bypassing
-      // the PIN. Real protection would require Firebase Auth + rules tied
-      // to a user's identity. Fine for a class-trust hackathon project;
-      // worth upgrading later if this sees wider use.
+      // Supports both classic sessions ('morning', 'afternoon') and class-by-class timetable slots.
       allow write: if request.resource.data.sectionId is string
-                   && request.resource.data.session in ['morning', 'afternoon']
+                   && request.resource.data.session is string
                    && request.resource.data.date is string
                    && request.resource.data.records is map;
+      allow delete: if true;
     }
 
     // Self-registered sections (Year/Dept/Section + PIN), created from the
@@ -62,6 +58,15 @@ service cloud.firestore {
       allow write: if request.resource.data.keys().hasAll(['sectionId', 'date'])
                    && request.resource.data.sectionId is string
                    && request.resource.data.date is string;
+      allow delete: if true;
+    }
+
+    // Timetable documents: stored per section and semester (e.g. III-CSE-B_Sem 5)
+    match /timetables/{docId} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['sectionId', 'semester'])
+                   && request.resource.data.sectionId is string
+                   && request.resource.data.semester is string;
       allow delete: if true;
     }
 

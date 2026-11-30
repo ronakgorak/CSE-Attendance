@@ -3,14 +3,35 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "../context/SessionContext";
 import { SECTION_IDS, SECTIONS } from "../data/sections";
-import { getCustomSections, registerCustomSection } from "../firestoreHelpers";
-import RollCallIllustration from "../components/RollCallIllustration";
-import { Calendar, Building2, Users, Lock, ArrowRight, GraduationCap, CheckCircle2 } from "lucide-react";
+import {
+  getCustomSections,
+  registerCustomSection,
+  getDepartmentPin,
+  checkDepartmentPin,
+  setDepartmentPin,
+} from "../firestoreHelpers";
+import ThemeToggle from "../components/ThemeToggle";
+import {
+  Calendar,
+  Building2,
+  Users,
+  Lock,
+  ArrowRight,
+  GraduationCap,
+  Sparkles,
+  BarChart3,
+  Clock,
+  FileSpreadsheet,
+  PlusCircle,
+  ShieldCheck,
+} from "lucide-react";
 
 export default function Login() {
   const [role, setRole] = useState("cr"); // "cr" | "faculty"
   const [customSections, setCustomSections] = useState([]);
   const [pin, setPin] = useState("");
+  const [facultyPin, setFacultyPin] = useState("");
+  const [facultyBusy, setFacultyBusy] = useState(false);
   const [error, setError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
   const { login } = useSession();
@@ -43,8 +64,7 @@ export default function Login() {
     [customSections]
   );
 
-  // Build a Year -> Department -> [Divisions] tree from every section ID,
-  // assuming the "YEAR-DEPT-DIVISION" naming convention (e.g. III-CSE-A).
+  // Build a Year -> Department -> [Divisions] tree from every section ID
   const tree = useMemo(() => {
     const t = {};
     allSections.forEach(({ id }) => {
@@ -65,8 +85,7 @@ export default function Login() {
   const divisions = year && dept ? [...(tree[year]?.[dept] || [])].sort() : [];
   const [division, setDivision] = useState("");
 
-  // Keep selections valid as the tree loads in (years first render empty
-  // until custom sections arrive) and whenever a parent selection changes.
+  // Keep selections valid as the tree loads in
   useEffect(() => {
     if (years.length && !years.includes(year)) setYear(years[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,7 +152,7 @@ export default function Login() {
     try {
       const label = `${y} ${d} ${div}`;
       await registerCustomSection(newId, label, regPin);
-      setRegMsg(`${label} created! You can log in with it now.`);
+      setRegMsg(`✓ ${label} created! You can sign in with it now.`);
       setRegYear("");
       setRegDept("");
       setRegDivision("");
@@ -151,460 +170,714 @@ export default function Login() {
     }
   };
 
-  const handleContinueAsFaculty = () => {
+  const handleFacultySubmit = async (e) => {
+    e.preventDefault();
+    setError("");
     if (!year || !dept) {
       setError("Please select a year and department.");
       return;
     }
-    navigate(`/faculty?year=${encodeURIComponent(year)}&dept=${encodeURIComponent(dept)}`);
+    if (!facultyPin || facultyPin.length < 4) {
+      setError("Please enter a valid 4–6 digit department security PIN.");
+      return;
+    }
+
+    setFacultyBusy(true);
+    try {
+      const existingPin = await getDepartmentPin(year, dept);
+      if (existingPin === null) {
+        // No PIN setup yet: initialize department PIN
+        await setDepartmentPin(year, dept, facultyPin);
+        sessionStorage.setItem(`faculty_unlocked_${year}_${dept}`, "true");
+        navigate(`/faculty?year=${encodeURIComponent(year)}&dept=${encodeURIComponent(dept)}`, {
+          state: { unlocked: true },
+        });
+      } else {
+        const ok = await checkDepartmentPin(year, dept, facultyPin);
+        if (ok) {
+          sessionStorage.setItem(`faculty_unlocked_${year}_${dept}`, "true");
+          navigate(`/faculty?year=${encodeURIComponent(year)}&dept=${encodeURIComponent(dept)}`, {
+            state: { unlocked: true },
+          });
+        } else {
+          setError(`Incorrect PIN for ${year} Year · ${dept} Department. Please check with your HOD or re-enter.`);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Failed to verify department access PIN.");
+    } finally {
+      setFacultyBusy(false);
+    }
   };
 
-  const features = ["Fast Attendance", "Analytics Dashboard", "Firebase Cloud Sync", "PDF & Excel Reports"];
+  const features = [
+    {
+      icon: Clock,
+      title: "Class-by-Class Attendance",
+      desc: "Timetable-driven period roll call with instant WhatsApp broadcasts",
+    },
+    {
+      icon: FileSpreadsheet,
+      title: "Timetable OCR & Excel Sync",
+      desc: "Upload photo, camera scan, PDF circular, or Excel template",
+    },
+    {
+      icon: BarChart3,
+      title: "Smart Analytics & Alerts",
+      desc: "75% attendance threshold monitoring with monthly CSV reports",
+    },
+    {
+      icon: ShieldCheck,
+      title: "Faculty & Management View",
+      desc: "Audited multi-section period attendance with PIN protection",
+    },
+  ];
 
   return (
-    <div style={styles.wrapper} className="login-wrapper">
-      <div className="login-mobile-brand" style={styles.mobileBrand}>
-        <GraduationCap size={26} color={styles.forest} />
-        <div>
-          <div style={styles.mobileBrandTitle}>Roll Call</div>
-          <div style={styles.mobileBrandSub}>Smart Attendance Management System</div>
+    <div style={styles.page}>
+      {/* ── Top Bar with Theme Toggle ────────────────────────────────────── */}
+      <div style={styles.topBar}>
+        <div style={styles.topLogo}>
+          <div style={styles.logoBadge}>
+            <GraduationCap size={20} color="var(--primary)" />
+          </div>
+          <span style={styles.topLogoText}>Roll Call</span>
+          <span style={styles.versionBadge}>v2.0</span>
         </div>
+        <ThemeToggle />
       </div>
 
-      <div style={styles.layout}>
-        <div className="login-illustration-panel" style={styles.leftPanel}>
-          <RollCallIllustration width={280} />
-
-          <div style={styles.brandRow}>
-            <GraduationCap size={34} color={styles.forest} />
-            <h1 style={styles.brandTitle}>Roll Call</h1>
-          </div>
-          <p style={styles.brandSubtitle}>Smart Attendance Management System</p>
-
-          <div style={styles.featureList}>
-            {features.map((f) => (
-              <div key={f} style={styles.featureRow}>
-                <CheckCircle2 size={18} color={styles.forest} />
-                <span>{f}</span>
-              </div>
-            ))}
+      {/* ── Main Container ──────────────────────────────────────────────── */}
+      <div style={styles.container} className="login-container-mobile">
+        {/* Left Hero & Feature Highlights */}
+        <div style={styles.heroSection} className="fade-in-up login-hero-mobile">
+          <div style={styles.heroBadge}>
+            <Sparkles size={14} color="var(--primary)" />
+            <span>Smart College Attendance Platform</span>
           </div>
 
-          <div style={styles.footer}>
-            <p style={{ margin: 0, fontWeight: 700, color: styles.forest }}>Version 1.0</p>
-            <p style={{ margin: "0.2rem 0 0" }}>
-              Developed by <strong>Ronak Gorak</strong>
+          <h1 style={styles.heroTitle}>
+            Modern attendance management for students & faculty.
+          </h1>
+
+          <p style={styles.heroSubtitle}>
+            Fast, timetable-integrated roll call system for engineering colleges.
+            Conduct class roll calls in seconds, track shortages, and export university reports.
+          </p>
+
+          <div style={styles.featureGrid} className="login-features-mobile">
+            {features.map((f, i) => {
+              const Icon = f.icon;
+              return (
+                <div key={i} style={styles.featureCard} className="hover-lift">
+                  <div style={styles.featureIcon}>
+                    <Icon size={18} color="var(--primary)" />
+                  </div>
+                  <div>
+                    <h4 style={styles.featureTitle}>{f.title}</h4>
+                    <p style={styles.featureDesc}>{f.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={styles.creditsBox} className="hide-on-mobile">
+            <p style={{ margin: 0, fontWeight: 700, color: "var(--text-main)" }}>
+              Roll Call · Department Attendance System
             </p>
-            <p style={{ margin: "0.15rem 0 0", opacity: 0.7 }}>
-              B.Tech CSE &middot; Attendance Management System
+            <p style={{ margin: "0.2rem 0 0", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+              Designed & Developed by <strong style={{ color: "var(--primary)" }}>Ronak Gorak</strong> · B.Tech CSE
             </p>
           </div>
         </div>
 
-        <form style={styles.card} className="fade-in-up" onSubmit={role === "cr" ? handleSubmit : (e) => e.preventDefault()}>
-          <div style={styles.roleToggle}>
-            <button
-              type="button"
-              style={{ ...styles.roleBtn, ...(role === "cr" ? styles.roleBtnActive : {}) }}
-              onClick={() => { setRole("cr"); setError(""); }}
-            >
-              Class Representative
-            </button>
-            <button
-              type="button"
-              style={{ ...styles.roleBtn, ...(role === "faculty" ? styles.roleBtnActive : {}) }}
-              onClick={() => { setRole("faculty"); setError(""); }}
-            >
-              Faculty
-            </button>
-          </div>
-
-          {role === "cr" ? (
-            <>
-              <h2 style={styles.welcome}>Welcome Back</h2>
-              <p style={styles.welcomeSub}>Sign In &rarr; as Class Representative</p>
-
-              {error && <div style={styles.error}>{error}</div>}
-
-              <label style={styles.label}>
-                <Calendar size={14} /> Year
-              </label>
-              <select style={styles.input} value={year} onChange={(e) => setYear(e.target.value)}>
-                {years.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-
-              <label style={styles.label}>
-                <Building2 size={14} /> Department
-              </label>
-              <select style={styles.input} value={dept} onChange={(e) => setDept(e.target.value)}>
-                {depts.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-
-              <label style={styles.label}>
-                <Users size={14} /> Section
-              </label>
-              <select style={styles.input} value={division} onChange={(e) => setDivision(e.target.value)}>
-                {divisions.map((div) => (
-                  <option key={div} value={div}>{div}</option>
-                ))}
-              </select>
-
-              <label style={styles.label}>
-                <Lock size={14} /> PIN
-              </label>
-              <input
-                style={styles.input}
-                type="password"
-                inputMode="numeric"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="••••"
-                required
-              />
-
-              <button style={styles.button} className="hover-lift" type="submit" disabled={loggingIn}>
-                {loggingIn ? "Signing in..." : "Sign In"} <ArrowRight size={17} />
-              </button>
-
+        {/* Right Sign-In Card */}
+        <div style={styles.formSection} className="fade-in-up fade-in-up-delay-1">
+          <div style={styles.card} className="glass-panel login-card-mobile">
+            {/* Role Switcher Pill */}
+            <div style={styles.roleToggle}>
               <button
                 type="button"
-                className="hover-lift"
-                style={styles.registerToggle}
-                onClick={() => setShowRegister((s) => !s)}
+                style={{
+                  ...styles.roleBtn,
+                  ...(role === "cr" ? styles.roleBtnActive : {}),
+                }}
+                onClick={() => {
+                  setRole("cr");
+                  setError("");
+                }}
               >
-                {showRegister ? "Cancel" : "+ Register new year / department"}
+                🎓 Class Representative
               </button>
+              <button
+                type="button"
+                style={{
+                  ...styles.roleBtn,
+                  ...(role === "faculty" ? styles.roleBtnActive : {}),
+                }}
+                onClick={() => {
+                  setRole("faculty");
+                  setError("");
+                }}
+              >
+                👨‍🏫 Faculty View
+              </button>
+            </div>
 
-              {showRegister && (
-                <div style={styles.registerPanel} className="fade-in-up">
-                  <p style={styles.registerHint}>
-                    Setting up attendance for a section that doesn't exist yet? Create
-                    it here — it'll immediately appear in the dropdowns above.
+            {role === "cr" ? (
+              <form onSubmit={handleSubmit} style={styles.formBody}>
+                <div style={{ marginBottom: "1.2rem" }}>
+                  <h2 style={styles.cardHeader}>Section Sign In</h2>
+                  <p style={styles.cardSub}>
+                    Enter your class credentials to manage roll call
                   </p>
+                </div>
 
-                  {regMsg && <div style={styles.regMsg}>{regMsg}</div>}
+                {error && <div style={styles.errorAlert}>{error}</div>}
 
-                  <label style={styles.label}>Year (e.g. IV)</label>
+                <div style={styles.fieldGroup}>
+                  <label style={styles.fieldLabel}>
+                    <Calendar size={13} /> Academic Year
+                  </label>
+                  <select
+                    style={styles.selectInput}
+                    value={year}
+                    onChange={(e) => setYear(e.target.value)}
+                  >
+                    {years.map((y) => (
+                      <option key={y} value={y}>{y} Year</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={styles.fieldRow}>
+                  <div style={{ ...styles.fieldGroup, flex: 1 }}>
+                    <label style={styles.fieldLabel}>
+                      <Building2 size={13} /> Department
+                    </label>
+                    <select
+                      style={styles.selectInput}
+                      value={dept}
+                      onChange={(e) => setDept(e.target.value)}
+                    >
+                      {depts.map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ ...styles.fieldGroup, width: "110px" }}>
+                    <label style={styles.fieldLabel}>
+                      <Users size={13} /> Section
+                    </label>
+                    <select
+                      style={styles.selectInput}
+                      value={division}
+                      onChange={(e) => setDivision(e.target.value)}
+                    >
+                      {divisions.map((div) => (
+                        <option key={div} value={div}>Sec {div}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div style={styles.fieldGroup}>
+                  <label style={styles.fieldLabel}>
+                    <Lock size={13} /> Section Security PIN
+                  </label>
                   <input
-                    style={styles.input}
-                    value={regYear}
-                    onChange={(e) => setRegYear(e.target.value)}
-                    placeholder="IV"
-                  />
-
-                  <label style={styles.label}>Department (e.g. ECE)</label>
-                  <input
-                    style={styles.input}
-                    value={regDept}
-                    onChange={(e) => setRegDept(e.target.value)}
-                    placeholder="ECE"
-                  />
-
-                  <label style={styles.label}>Division (e.g. A)</label>
-                  <input
-                    style={styles.input}
-                    value={regDivision}
-                    onChange={(e) => setRegDivision(e.target.value)}
-                    placeholder="A"
-                  />
-
-                  <label style={styles.label}>Set a PIN</label>
-                  <input
-                    style={styles.input}
+                    style={styles.textInput}
                     type="password"
                     inputMode="numeric"
-                    value={regPin}
-                    onChange={(e) => setRegPin(e.target.value)}
-                    placeholder="••••"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value)}
+                    placeholder="Enter 4-digit PIN..."
+                    required
                   />
+                </div>
 
-                  <label style={styles.label}>Confirm PIN</label>
-                  <input
-                    style={styles.input}
-                    type="password"
-                    inputMode="numeric"
-                    value={regPinConfirm}
-                    onChange={(e) => setRegPinConfirm(e.target.value)}
-                    placeholder="••••"
-                  />
+                <button
+                  type="submit"
+                  style={styles.submitBtn}
+                  className="hover-lift"
+                  disabled={loggingIn}
+                >
+                  {loggingIn ? "Signing In..." : "Sign In to Section"} <ArrowRight size={16} />
+                </button>
 
+                <div style={{ textAlign: "center", marginTop: "1rem" }}>
                   <button
                     type="button"
-                    className="hover-lift"
-                    style={styles.button}
-                    onClick={handleRegister}
-                    disabled={registering}
+                    style={styles.registerToggle}
+                    onClick={() => setShowRegister((s) => !s)}
                   >
-                    {registering ? "Creating..." : "Create Section"}
+                    <PlusCircle size={14} />
+                    {showRegister ? "Close Register Form" : "Register New Section or Department"}
                   </button>
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 style={styles.welcome}>Faculty Access</h2>
-              <p style={styles.welcomeSub}>View attendance — no account needed</p>
 
-              {error && <div style={styles.error}>{error}</div>}
+                {/* Collapsible Register Form */}
+                {showRegister && (
+                  <div style={styles.registerDrawer} className="fade-in-up">
+                    <h4 style={{ margin: "0 0 0.4rem", fontSize: "0.92rem", color: "var(--text-main)" }}>
+                      Add a New Section
+                    </h4>
+                    <p style={styles.registerHint}>
+                      Setting up roll call for a new section? Fill details to create it immediately.
+                    </p>
 
-              <label style={styles.label}>
-                <Calendar size={14} /> Year
-              </label>
-              <select style={styles.input} value={year} onChange={(e) => setYear(e.target.value)}>
-                {years.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
+                    {regMsg && (
+                      <div
+                        style={{
+                          ...styles.regMsgBox,
+                          color: regMsg.startsWith("✓") ? "var(--primary)" : "var(--danger)",
+                          background: regMsg.startsWith("✓") ? "var(--primary-light)" : "var(--danger-light)",
+                        }}
+                      >
+                        {regMsg}
+                      </div>
+                    )}
 
-              <label style={styles.label}>
-                <Building2 size={14} /> Department
-              </label>
-              <select style={styles.input} value={dept} onChange={(e) => setDept(e.target.value)}>
-                {depts.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
+                    <div style={styles.fieldRow}>
+                      <div style={{ ...styles.fieldGroup, flex: 1 }}>
+                        <label style={styles.fieldLabel}>Year</label>
+                        <input
+                          style={styles.textInput}
+                          value={regYear}
+                          onChange={(e) => setRegYear(e.target.value)}
+                          placeholder="e.g. III"
+                        />
+                      </div>
+                      <div style={{ ...styles.fieldGroup, flex: 1 }}>
+                        <label style={styles.fieldLabel}>Dept</label>
+                        <input
+                          style={styles.textInput}
+                          value={regDept}
+                          onChange={(e) => setRegDept(e.target.value)}
+                          placeholder="e.g. CSE"
+                        />
+                      </div>
+                      <div style={{ ...styles.fieldGroup, flex: 1 }}>
+                        <label style={styles.fieldLabel}>Sec</label>
+                        <input
+                          style={styles.textInput}
+                          value={regDivision}
+                          onChange={(e) => setRegDivision(e.target.value)}
+                          placeholder="e.g. B"
+                        />
+                      </div>
+                    </div>
 
-              <button style={styles.button} className="hover-lift" type="button" onClick={handleContinueAsFaculty}>
-                Continue to Faculty View <ArrowRight size={17} />
-              </button>
+                    <div style={styles.fieldRow}>
+                      <div style={{ ...styles.fieldGroup, flex: 1 }}>
+                        <label style={styles.fieldLabel}>Create PIN</label>
+                        <input
+                          style={styles.textInput}
+                          type="password"
+                          inputMode="numeric"
+                          value={regPin}
+                          onChange={(e) => setRegPin(e.target.value)}
+                          placeholder="••••"
+                        />
+                      </div>
+                      <div style={{ ...styles.fieldGroup, flex: 1 }}>
+                        <label style={styles.fieldLabel}>Confirm PIN</label>
+                        <input
+                          style={styles.textInput}
+                          type="password"
+                          inputMode="numeric"
+                          value={regPinConfirm}
+                          onChange={(e) => setRegPinConfirm(e.target.value)}
+                          placeholder="••••"
+                        />
+                      </div>
+                    </div>
 
-              <p style={styles.registerHint}>
-                You'll be asked for that department's PIN on the next screen (set once,
-                then shared with faculty).
-              </p>
-            </>
-          )}
-        </form>
+                    <button
+                      type="button"
+                      style={{ ...styles.submitBtn, marginTop: "0.8rem", padding: "0.6rem" }}
+                      className="hover-lift"
+                      onClick={handleRegister}
+                      disabled={registering}
+                    >
+                      {registering ? "Registering..." : "Create Section"}
+                    </button>
+                  </div>
+                )}
+              </form>
+            ) : (
+              <form onSubmit={handleFacultySubmit} style={styles.formBody}>
+                <div style={{ marginBottom: "1.2rem" }}>
+                  <h2 style={styles.cardHeader}>Faculty Oversight</h2>
+                  <p style={styles.cardSub}>
+                    Direct department-level access across all sections
+                  </p>
+                </div>
+
+                {error && <div style={styles.errorAlert}>{error}</div>}
+
+                <div style={styles.fieldGroup}>
+                  <label style={styles.fieldLabel}>
+                    <Calendar size={13} /> Academic Year
+                  </label>
+                  <select
+                    style={styles.selectInput}
+                    value={year}
+                    onChange={(e) => setYear(e.target.value)}
+                  >
+                    {years.map((y) => (
+                      <option key={y} value={y}>{y} Year</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={styles.fieldGroup}>
+                  <label style={styles.fieldLabel}>
+                    <Building2 size={13} /> Department
+                  </label>
+                  <select
+                    style={styles.selectInput}
+                    value={dept}
+                    onChange={(e) => setDept(e.target.value)}
+                  >
+                    {depts.map((d) => (
+                      <option key={d} value={d}>{d} Department</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={styles.fieldGroup}>
+                  <label style={styles.fieldLabel}>
+                    <Lock size={13} /> Department Access PIN
+                  </label>
+                  <input
+                    style={styles.textInput}
+                    type="password"
+                    inputMode="numeric"
+                    value={facultyPin}
+                    onChange={(e) => setFacultyPin(e.target.value)}
+                    placeholder="Enter 4–6 digit department PIN..."
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  style={styles.submitBtn}
+                  className="hover-lift"
+                  disabled={facultyBusy}
+                >
+                  {facultyBusy ? "Verifying Department PIN..." : "Access Faculty View"} <ArrowRight size={16} />
+                </button>
+
+                <p style={styles.facultyNote}>
+                  🛡️ Secured by department security PIN. Enter your HOD or faculty access PIN to proceed.
+                </p>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-// This page intentionally uses its own light "Welcome Back" palette rather
-// than the app-wide dark theme variables — it's a deliberately different
-// look for the entry point. If you want the rest of the app to match this
-// light style too, that's a bigger follow-up change.
-const paper = "#F3EFE1";
-const cardBg = "#FFFFFF";
-const forest = "#2F6E52";
-const forestTint = "rgba(47,110,82,0.1)";
-const ink = "#2B2A28";
-const inkSoft = "#79725F";
-const line = "#E2DAC4";
-const brick = "#A23E32";
-
 const styles = {
-  forest,
-  mobileBrand: {
-    display: "none",
-    alignItems: "center",
-    gap: "0.6rem",
-    marginBottom: "1.4rem",
-    width: "100%",
-    maxWidth: "400px",
-  },
-  mobileBrandTitle: {
-    fontFamily: "var(--display)",
-    fontSize: "1.4rem",
-    color: forest,
-    fontWeight: 700,
-  },
-  mobileBrandSub: {
-    fontSize: "0.8rem",
-    color: "#79725F",
-  },
-  wrapper: {
+  page: {
     minHeight: "100vh",
-    background: paper,
     display: "flex",
     flexDirection: "column",
+    padding: "1rem 1.5rem 3rem",
+    color: "var(--text-main)",
+  },
+  topBar: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    maxWidth: "1160px",
+    width: "100%",
+    margin: "0 auto 1.5rem",
+    padding: "0.5rem 0",
+  },
+  topLogo: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.6rem",
+  },
+  logoBadge: {
+    width: "36px",
+    height: "36px",
+    borderRadius: "10px",
+    background: "var(--primary-light)",
+    border: "1px solid var(--primary-border)",
+    display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    padding: "2.5rem 1.5rem",
   },
-  layout: {
-    display: "flex",
-    alignItems: "center",
-    gap: "4rem",
-    maxWidth: "1100px",
-    width: "100%",
-  },
-  leftPanel: {
-    flex: 1,
-    flexDirection: "column",
-    alignItems: "flex-start",
-    color: ink,
-    fontFamily: "var(--body)",
-  },
-  brandRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.6rem",
-    marginTop: "1.5rem",
-  },
-  brandTitle: {
+  topLogoText: {
     fontFamily: "var(--display)",
-    fontSize: "2.6rem",
-    color: forest,
-    margin: 0,
+    fontSize: "1.3rem",
+    fontWeight: 800,
+    letterSpacing: "-0.02em",
+    color: "var(--text-main)",
   },
-  brandSubtitle: {
-    color: inkSoft,
-    fontSize: "1.05rem",
-    margin: "0.3rem 0 1.5rem",
+  versionBadge: {
+    background: "var(--bg-surface-raised)",
+    border: "1px solid var(--border-subtle)",
+    color: "var(--text-muted)",
+    fontSize: "0.72rem",
+    fontWeight: 700,
+    padding: "0.15rem 0.45rem",
+    borderRadius: "var(--radius-full)",
+    fontFamily: "var(--mono)",
   },
-  featureList: {
+  container: {
+    maxWidth: "1160px",
+    width: "100%",
+    margin: "0 auto",
     display: "flex",
-    flexDirection: "column",
-    gap: "0.7rem",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "3.5rem",
+    flexWrap: "wrap",
+    flex: 1,
+  },
+  heroSection: {
+    flex: "1 1 480px",
+    maxWidth: "580px",
+  },
+  heroBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.45rem",
+    background: "var(--primary-light)",
+    border: "1px solid var(--primary-border)",
+    color: "var(--primary)",
+    padding: "0.3rem 0.8rem",
+    borderRadius: "var(--radius-full)",
+    fontSize: "0.78rem",
+    fontWeight: 700,
+    marginBottom: "1.2rem",
+  },
+  heroTitle: {
+    fontSize: "2.5rem",
+    fontWeight: 800,
+    lineHeight: 1.18,
+    letterSpacing: "-0.03em",
+    margin: "0 0 1rem",
+    color: "var(--text-main)",
+  },
+  heroSubtitle: {
+    fontSize: "1.02rem",
+    lineHeight: 1.6,
+    color: "var(--text-muted)",
+    margin: "0 0 2rem",
+  },
+  featureGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+    gap: "0.9rem",
     marginBottom: "2rem",
   },
-  featureRow: {
+  featureCard: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "0.8rem",
+    padding: "0.9rem",
+    borderRadius: "var(--radius-md)",
+    background: "var(--bg-surface)",
+    border: "1px solid var(--border-subtle)",
+    boxShadow: "var(--shadow-xs)",
+  },
+  featureIcon: {
+    width: "32px",
+    height: "32px",
+    borderRadius: "8px",
+    background: "var(--primary-light)",
+    border: "1px solid var(--primary-border)",
     display: "flex",
     alignItems: "center",
-    gap: "0.6rem",
-    fontSize: "1.05rem",
-    fontWeight: 600,
-    color: forest,
+    justifyContent: "center",
+    flexShrink: 0,
   },
-  footer: {
-    borderTop: `1px solid ${line}`,
-    paddingTop: "1rem",
-    fontSize: "0.85rem",
-    color: inkSoft,
+  featureTitle: {
+    margin: "0 0 0.2rem",
+    fontSize: "0.88rem",
+    fontWeight: 700,
+    color: "var(--text-main)",
+  },
+  featureDesc: {
+    margin: 0,
+    fontSize: "0.78rem",
+    color: "var(--text-muted)",
+    lineHeight: 1.4,
+  },
+  creditsBox: {
+    paddingTop: "1.2rem",
+    borderTop: "1px solid var(--border-subtle)",
+  },
+  formSection: {
+    flex: "1 1 380px",
+    maxWidth: "440px",
     width: "100%",
-    maxWidth: "320px",
   },
   card: {
-    position: "relative",
-    background: cardBg,
-    padding: "2.5rem 2.25rem 2.25rem",
-    borderRadius: "20px",
-    width: "100%",
-    maxWidth: "400px",
-    boxShadow: "0 20px 50px rgba(43,42,40,0.14)",
-    color: ink,
-    fontFamily: "var(--body)",
+    borderRadius: "var(--radius-lg)",
+    padding: "2rem",
+    boxShadow: "var(--shadow-xl)",
+    border: "1px solid var(--border-subtle)",
   },
   roleToggle: {
     display: "flex",
-    gap: "0.4rem",
-    background: "#F3EFE1",
-    padding: "0.3rem",
-    borderRadius: "999px",
-    marginBottom: "0.4rem",
+    gap: "0.3rem",
+    background: "var(--bg-surface-raised)",
+    padding: "4px",
+    borderRadius: "var(--radius-full)",
+    border: "1px solid var(--border-subtle)",
+    marginBottom: "1.5rem",
   },
   roleBtn: {
     flex: 1,
     border: "none",
     background: "transparent",
-    color: inkSoft,
-    fontSize: "0.78rem",
+    color: "var(--text-muted)",
+    fontSize: "0.8rem",
     fontWeight: 600,
     padding: "0.45rem 0.6rem",
-    borderRadius: "999px",
+    borderRadius: "var(--radius-full)",
     cursor: "pointer",
-    fontFamily: "var(--label)",
+    transition: "all 0.15s ease",
   },
   roleBtnActive: {
-    background: forest,
-    color: "#F2E9D8",
+    background: "var(--bg-surface)",
+    color: "var(--primary)",
+    fontWeight: 700,
+    boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
   },
-  welcome: {
-    fontFamily: "var(--display)",
-    color: forest,
-    fontSize: "2rem",
-    margin: "0.9rem 0 0.15rem",
-  },
-  welcomeSub: {
-    color: inkSoft,
-    fontSize: "0.9rem",
-    margin: "0 0 1.4rem",
-  },
-  label: {
+  formBody: {
     display: "flex",
-    alignItems: "center",
-    gap: "0.4rem",
-    color: inkSoft,
+    flexDirection: "column",
+  },
+  cardHeader: {
+    margin: "0 0 0.25rem",
+    fontSize: "1.45rem",
+    fontWeight: 800,
+    letterSpacing: "-0.02em",
+    color: "var(--text-main)",
+  },
+  cardSub: {
+    margin: 0,
+    fontSize: "0.84rem",
+    color: "var(--text-muted)",
+  },
+  errorAlert: {
+    background: "var(--danger-light)",
+    color: "var(--danger)",
+    border: "1px solid var(--danger-border)",
+    padding: "0.6rem 0.8rem",
+    borderRadius: "var(--radius-sm)",
     fontSize: "0.82rem",
     fontWeight: 600,
-    marginBottom: "0.35rem",
-    marginTop: "1rem",
+    marginBottom: "1rem",
   },
-  input: {
-    width: "100%",
-    padding: "0.65rem 0.8rem",
-    borderRadius: "10px",
-    border: `1px solid ${line}`,
-    background: "#FBF9F3",
-    color: ink,
-    fontSize: "0.95rem",
-    boxSizing: "border-box",
-    fontFamily: "var(--body)",
+  fieldGroup: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.35rem",
+    marginBottom: "1rem",
   },
-  button: {
+  fieldRow: {
+    display: "flex",
+    gap: "0.8rem",
+  },
+  fieldLabel: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.35rem",
+    fontSize: "0.8rem",
+    fontWeight: 600,
+    color: "var(--text-muted)",
+  },
+  selectInput: {
     width: "100%",
-    marginTop: "1.6rem",
-    padding: "0.8rem",
-    borderRadius: "10px",
+    padding: "0.65rem 0.85rem",
+    borderRadius: "var(--radius-sm)",
+    border: "1px solid var(--border-subtle)",
+    background: "var(--bg-surface-raised)",
+    color: "var(--text-main)",
+    fontSize: "0.92rem",
+    fontWeight: 600,
+    outline: "none",
+    transition: "border-color 0.15s ease",
+  },
+  textInput: {
+    width: "100%",
+    padding: "0.65rem 0.85rem",
+    borderRadius: "var(--radius-sm)",
+    border: "1px solid var(--border-subtle)",
+    background: "var(--bg-surface-raised)",
+    color: "var(--text-main)",
+    fontSize: "0.92rem",
+    outline: "none",
+    transition: "border-color 0.15s ease",
+  },
+  submitBtn: {
+    marginTop: "0.5rem",
+    padding: "0.75rem 1.2rem",
+    borderRadius: "var(--radius-sm)",
     border: "none",
-    background: forest,
-    color: "#FBF9F3",
+    background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+    color: "#ffffff",
     fontWeight: 700,
-    fontSize: "0.95rem",
+    fontSize: "0.92rem",
     cursor: "pointer",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     gap: "0.5rem",
-    fontFamily: "var(--label)",
-    textTransform: "none",
-    letterSpacing: 0,
-  },
-  error: {
-    background: "rgba(162,62,50,0.08)",
-    color: brick,
-    border: "1px solid rgba(162,62,50,0.25)",
-    padding: "0.6rem 0.8rem",
-    borderRadius: "10px",
-    fontSize: "0.85rem",
-    marginBottom: "0.5rem",
+    boxShadow: "0 4px 14px var(--primary-glow)",
+    transition: "transform 0.15s ease, box-shadow 0.15s ease",
   },
   registerToggle: {
-    width: "100%",
-    marginTop: "0.9rem",
-    padding: "0.5rem",
-    borderRadius: "10px",
-    border: `1px dashed ${line}`,
     background: "transparent",
-    color: forest,
-    fontSize: "0.85rem",
+    border: "none",
+    color: "var(--primary)",
+    fontSize: "0.82rem",
+    fontWeight: 600,
     cursor: "pointer",
-    fontFamily: "var(--label)",
-    textTransform: "none",
-    letterSpacing: 0,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.35rem",
+    padding: "0.3rem",
   },
-  registerPanel: {
+  registerDrawer: {
     marginTop: "1rem",
-    paddingTop: "1rem",
-    borderTop: `1px dashed ${line}`,
+    padding: "1rem",
+    borderRadius: "var(--radius-md)",
+    background: "var(--bg-surface-raised)",
+    border: "1px dashed var(--border-subtle)",
   },
   registerHint: {
-    color: inkSoft,
-    fontSize: "0.8rem",
-    margin: "0 0 0.5rem",
+    fontSize: "0.78rem",
+    color: "var(--text-muted)",
+    margin: "0 0 0.8rem",
+    lineHeight: 1.4,
   },
-  regMsg: {
-    background: forestTint,
-    color: forest,
-    padding: "0.5rem 0.7rem",
-    borderRadius: "10px",
+  regMsgBox: {
+    padding: "0.5rem 0.75rem",
+    borderRadius: "6px",
     fontSize: "0.8rem",
-    marginBottom: "0.5rem",
+    fontWeight: 600,
+    marginBottom: "0.8rem",
+  },
+  facultyNote: {
+    margin: "1rem 0 0",
+    fontSize: "0.8rem",
+    color: "var(--text-muted)",
+    lineHeight: 1.4,
+    textAlign: "center",
   },
 };

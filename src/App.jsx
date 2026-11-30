@@ -1,5 +1,6 @@
 // src/App.jsx
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ThemeProvider } from "./context/ThemeContext";
 import { SessionProvider } from "./context/SessionContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import InstallAppBanner from "./components/InstallAppBanner";
@@ -11,40 +12,42 @@ import CalendarView from "./pages/CalendarView";
 
 function App() {
   return (
-    <SessionProvider>
-      <BrowserRouter>
-        <InstallAppBanner />
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/faculty" element={<FacultyView />} />
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <SectionAttendance />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/analytics"
-            element={
-              <ProtectedRoute>
-                <Analytics />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/calendar"
-            element={
-              <ProtectedRoute>
-                <CalendarView />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <BrowserRouter>
+          <InstallAppBanner />
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/faculty" element={<FacultyView />} />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <SectionAttendance />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/analytics"
+              element={
+                <ProtectedRoute>
+                  <Analytics />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/calendar"
+              element={
+                <ProtectedRoute>
+                  <CalendarView />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </SessionProvider>
+    </ThemeProvider>
   );
 }
 
