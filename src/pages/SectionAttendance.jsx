@@ -646,14 +646,20 @@ export default function SectionAttendance() {
         </div>
 
         <div style={styles.navRight}>
-          <ThemeToggle style={{ marginRight: "0.6rem" }} />
+          <ThemeToggle style={{ marginRight: "0.5rem" }} />
 
-          {/* Three-dots menu for section tools */}
+          <button style={{ ...styles.logoutBtn, marginRight: "0.5rem" }} onClick={logout} title="Sign Out">
+            <LogOut size={16} />
+            <span className="hide-mobile">Log out</span>
+          </button>
+
+          {/* Three-dots menu for section tools (placed at the top right of the screen) */}
           <div style={{ position: "relative" }} ref={moreMenuRef}>
             <button
               type="button"
               style={{
                 ...styles.moreMenuBtn,
+                marginRight: 0,
                 ...(showMoreMenu ? styles.moreMenuBtnActive : {}),
               }}
               onClick={() => setShowMoreMenu((v) => !v)}
@@ -724,14 +730,26 @@ export default function SectionAttendance() {
                     <span>Promote to {upcomingYear}</span>
                   </button>
                 )}
+
+                <div style={{ borderTop: "1px solid var(--border-subtle)", margin: "0.2rem 0" }} />
+                <button
+                  type="button"
+                  className="more-menu-item"
+                  style={{
+                    ...styles.moreMenuItem,
+                    color: "var(--danger)",
+                  }}
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    logout();
+                  }}
+                >
+                  <LogOut size={15} color="var(--danger)" />
+                  <span>Log out</span>
+                </button>
               </div>
             )}
           </div>
-
-          <button style={styles.logoutBtn} onClick={logout} title="Sign Out">
-            <LogOut size={16} />
-            <span className="hide-mobile">Log out</span>
-          </button>
         </div>
       </nav>
 
@@ -2340,7 +2358,7 @@ const styles = {
     height: "36px",
     borderRadius: "var(--radius-sm)",
     cursor: "pointer",
-    marginRight: "0.6rem",
+    marginRight: 0,
     transition: "all 0.15s ease",
   },
   moreMenuBtnActive: {
