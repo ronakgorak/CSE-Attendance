@@ -24,11 +24,15 @@ import {
   Sparkles,
   MoreVertical,
   Eye,
+  Menu,
+  BarChart3,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 import { useSession } from "../context/SessionContext";
+import { useTheme } from "../context/ThemeContext";
 import useCountUp from "../useCountUp";
-import ThemeToggle from "../components/ThemeToggle";
 import {
   saveAttendance,
   getAttendance,
@@ -61,6 +65,7 @@ const formatTime = (iso) => {
 
 export default function SectionAttendance() {
   const { sectionId, logout } = useSession();
+  const { isDark, toggleTheme } = useTheme();
   const currentYear = sectionId ? sectionId.split("-")[0] : null;
   const upcomingYear = currentYear ? nextYearFor(currentYear) : null;
   const availableSemesters = getSemestersForSection(sectionId);
@@ -606,72 +611,86 @@ export default function SectionAttendance() {
       {/* ── Top Navigation Bar ────────────────────────────────────────── */}
       <nav style={styles.navbar} className="glass-nav navbar-mobile">
         <div style={styles.navLeft}>
-          <div style={styles.brandIcon}>
-            <span style={{ fontSize: "1.1rem" }}>🎓</span>
-          </div>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <span style={styles.sectionTitle}>{sectionId}</span>
-              <span style={styles.pulseDot} title="System Live"></span>
-            </div>
-            <span style={styles.navSubText}>{date} · Semester {semester}</span>
-          </div>
-        </div>
-
-        {/* Semester selector & Quick Nav */}
-        <div style={styles.navCenter} className="nav-center-mobile">
-          <div style={styles.segmentedSem}>
-            {availableSemesters.map((s) => (
-              <button
-                key={s}
-                type="button"
-                style={{
-                  ...styles.semBtn,
-                  ...(semester === s ? styles.semBtnActive : {}),
-                }}
-                onClick={() => handleSelectSemester(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-
-          <div style={styles.quickLinks}>
-            <a href="/analytics" style={styles.navLink}>
-              📊 Analytics
-            </a>
-            <a href="/calendar" style={styles.navLink}>
-              📅 History
-            </a>
-          </div>
-        </div>
-
-        <div style={styles.navRight}>
-          <ThemeToggle style={{ marginRight: "0.5rem" }} />
-
-          <button style={{ ...styles.logoutBtn, marginRight: "0.5rem" }} onClick={logout} title="Sign Out">
-            <LogOut size={16} />
-            <span className="hide-mobile">Log out</span>
-          </button>
-
-          {/* Three-dots menu for section tools (placed at the top right of the screen) */}
+          {/* Top-left 3-line Hamburger Menu */}
           <div style={{ position: "relative" }} ref={moreMenuRef}>
             <button
               type="button"
               style={{
                 ...styles.moreMenuBtn,
-                marginRight: 0,
                 ...(showMoreMenu ? styles.moreMenuBtnActive : {}),
               }}
               onClick={() => setShowMoreMenu((v) => !v)}
-              title="Section Actions & Settings"
-              aria-label="Section Actions & Settings"
+              title="Open Menu"
+              aria-label="Open Menu"
             >
-              <MoreVertical size={18} />
+              {showMoreMenu ? <X size={20} /> : <Menu size={20} />}
             </button>
 
             {showMoreMenu && (
               <div style={styles.moreMenuDropdown} className="glass-panel scale-in">
+                {/* Semester Switcher */}
+                {availableSemesters.length > 0 && (
+                  <>
+                    <div style={{ padding: "0.45rem 0.65rem 0.4rem" }}>
+                      <span style={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        color: "var(--text-muted)",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                        display: "block",
+                        marginBottom: "0.4rem",
+                      }}>
+                        Semester
+                      </span>
+                      <div style={styles.segmentedSem}>
+                        {availableSemesters.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            style={{
+                              ...styles.semBtn,
+                              flex: 1,
+                              ...(semester === s ? styles.semBtnActive : {}),
+                            }}
+                            onClick={() => {
+                              handleSelectSemester(s);
+                              setShowMoreMenu(false);
+                            }}
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ borderTop: "1px solid var(--border-subtle)", margin: "0.2rem 0" }} />
+                  </>
+                )}
+
+                {/* Navigation Links */}
+                <a
+                  href="/analytics"
+                  className="more-menu-item"
+                  style={{ ...styles.moreMenuItem, textDecoration: "none", color: "var(--text-main)" }}
+                  onClick={() => setShowMoreMenu(false)}
+                >
+                  <BarChart3 size={15} color="var(--primary)" />
+                  <span>Analytics</span>
+                </a>
+
+                <a
+                  href="/calendar"
+                  className="more-menu-item"
+                  style={{ ...styles.moreMenuItem, textDecoration: "none", color: "var(--text-main)" }}
+                  onClick={() => setShowMoreMenu(false)}
+                >
+                  <Clock size={15} color="var(--accent-blue)" />
+                  <span>History</span>
+                </a>
+
+                <div style={{ borderTop: "1px solid var(--border-subtle)", margin: "0.2rem 0" }} />
+
+                {/* Section Tools */}
                 <button
                   type="button"
                   className="more-menu-item"
@@ -733,6 +752,21 @@ export default function SectionAttendance() {
                 )}
 
                 <div style={{ borderTop: "1px solid var(--border-subtle)", margin: "0.2rem 0" }} />
+
+                {/* Theme Toggle */}
+                <button
+                  type="button"
+                  className="more-menu-item"
+                  style={styles.moreMenuItem}
+                  onClick={() => {
+                    toggleTheme();
+                  }}
+                >
+                  {isDark ? <Sun size={15} color="#f59e0b" /> : <Moon size={15} color="#6366f1" />}
+                  <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
+                </button>
+
+                {/* Log Out */}
                 <button
                   type="button"
                   className="more-menu-item"
@@ -750,6 +784,17 @@ export default function SectionAttendance() {
                 </button>
               </div>
             )}
+          </div>
+
+          <div style={styles.brandIcon}>
+            <span style={{ fontSize: "1.1rem" }}>🎓</span>
+          </div>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <span style={styles.sectionTitle}>{sectionId}</span>
+              <span style={styles.pulseDot} title="System Live"></span>
+            </div>
+            <span style={styles.navSubText}>{date} · Semester {semester}</span>
           </div>
         </div>
       </nav>
@@ -2380,14 +2425,15 @@ const styles = {
   },
   moreMenuDropdown: {
     position: "absolute",
-    top: "calc(100% + 8px)",
-    right: 0,
-    width: "230px",
+    top: "calc(100% + 10px)",
+    left: 0,
+    width: "260px",
+    maxWidth: "calc(100vw - 2rem)",
     background: "var(--bg-surface)",
     border: "1px solid var(--border-subtle)",
     borderRadius: "var(--radius-md)",
     boxShadow: "var(--shadow-xl)",
-    padding: "0.4rem",
+    padding: "0.45rem",
     zIndex: 1000,
     display: "flex",
     flexDirection: "column",
