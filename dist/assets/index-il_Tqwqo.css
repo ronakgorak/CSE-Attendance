@@ -392,13 +392,17 @@ button, a, input, select, textarea, .hover-lift, .row-transition {
   /* Login Page Mobile Optimization */
   .login-container-mobile {
     flex-direction: column !important;
-    gap: 1.2rem !important;
+    justify-content: flex-start !important;
+    flex: none !important;
+    gap: 1.25rem !important;
     padding: 0 !important;
   }
   .login-hero-mobile {
+    flex: none !important;
+    width: 100% !important;
     text-align: center !important;
     max-width: 100% !important;
-    margin-bottom: 0.2rem !important;
+    margin-bottom: 0 !important;
   }
   .login-hero-mobile h1 {
     font-size: 1.85rem !important;
