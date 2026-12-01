@@ -628,45 +628,6 @@ export default function SectionAttendance() {
 
             {showMoreMenu && (
               <div style={styles.moreMenuDropdown} className="glass-panel scale-in">
-                {/* Semester Switcher */}
-                {availableSemesters.length > 0 && (
-                  <>
-                    <div style={{ padding: "0.45rem 0.65rem 0.4rem" }}>
-                      <span style={{
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                        color: "var(--text-muted)",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.05em",
-                        display: "block",
-                        marginBottom: "0.4rem",
-                      }}>
-                        Semester
-                      </span>
-                      <div style={styles.segmentedSem}>
-                        {availableSemesters.map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            style={{
-                              ...styles.semBtn,
-                              flex: 1,
-                              ...(semester === s ? styles.semBtnActive : {}),
-                            }}
-                            onClick={() => {
-                              handleSelectSemester(s);
-                              setShowMoreMenu(false);
-                            }}
-                          >
-                            {s}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div style={{ borderTop: "1px solid var(--border-subtle)", margin: "0.2rem 0" }} />
-                  </>
-                )}
-
                 {/* Navigation Links */}
                 <a
                   href="/analytics"
@@ -795,6 +756,25 @@ export default function SectionAttendance() {
               <span style={styles.pulseDot} title="System Live"></span>
             </div>
             <span style={styles.navSubText}>{date} · Semester {semester}</span>
+          </div>
+        </div>
+
+        {/* Semester selector on top */}
+        <div style={styles.navRight}>
+          <div style={styles.segmentedSem}>
+            {availableSemesters.map((s) => (
+              <button
+                key={s}
+                type="button"
+                style={{
+                  ...styles.semBtn,
+                  ...(semester === s ? styles.semBtnActive : {}),
+                }}
+                onClick={() => handleSelectSemester(s)}
+              >
+                {s}
+              </button>
+            ))}
           </div>
         </div>
       </nav>
