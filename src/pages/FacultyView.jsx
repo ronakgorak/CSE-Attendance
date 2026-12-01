@@ -642,9 +642,9 @@ export default function FacultyView() {
       {/* ── Top Header Navigation ────────────────────────────────────────── */}
       <header style={{ ...styles.header, position: "relative", zIndex: 50 }} className="glass-panel fade-in-up">
         <div style={styles.headerContent}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.8rem" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: "0.8rem", width: "100%" }}>
             {/* Top-left 3-line Hamburger Menu */}
-            <div style={{ position: "relative" }} ref={facultyMenuRef}>
+            <div style={{ position: "relative", flexShrink: 0, marginTop: "2px" }} ref={facultyMenuRef}>
               <button
                 type="button"
                 style={{
@@ -762,13 +762,13 @@ export default function FacultyView() {
               )}
             </div>
 
-            <div style={styles.headerIcon}>
+            <div style={{ ...styles.headerIcon, flexShrink: 0 }}>
               <GraduationCap size={22} color="var(--primary)" />
             </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem 0.6rem" }}>
                 <h1 style={styles.title}>Faculty & Management View</h1>
-                <span style={styles.sectionBadge}>Class-by-Class Tracker</span>
+                <span style={{ ...styles.sectionBadge, whiteSpace: "nowrap" }}>Class-by-Class Tracker</span>
               </div>
               <p style={styles.subtitle}>
                 Period-by-period class attendance and multi-section roll calls across departments
