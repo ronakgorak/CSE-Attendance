@@ -37,6 +37,7 @@ import {
   getTimetable,
   getSemestersForSection,
   defaultSemesterForSection,
+  facultyResetSectionPin,
 } from "../firestoreHelpers";
 import ThemeToggle from "../components/ThemeToggle";
 import TimetableManager from "../components/TimetableManager";
@@ -425,6 +426,53 @@ export default function FacultyView() {
       setDeptPinMsg(err.message || "Could not change PIN.");
     } finally {
       setDeptPinBusy(false);
+    }
+  };
+
+  // Section PIN Reset State (allows faculty to reset any section's forgotten CR login PIN)
+  const [managingSectionPins, setManagingSectionPins] = useState(false);
+  const [resetTargetSection, setResetTargetSection] = useState("");
+  const [resetNewPin, setResetNewPin] = useState("");
+  const [resetConfirmPin, setResetConfirmPin] = useState("");
+  const [resetPinBusy, setResetPinBusy] = useState(false);
+  const [resetPinMsg, setResetPinMsg] = useState("");
+  const [resetPinIsError, setResetPinIsError] = useState(false);
+
+  const handleResetSectionPin = async (e) => {
+    e.preventDefault();
+    setResetPinMsg("");
+    setResetPinIsError(false);
+    const targetSec = resetTargetSection || activeGroup?.ids?.[0] || allSectionIds[0];
+    if (!targetSec) {
+      setResetPinMsg("Please select a section.");
+      setResetPinIsError(true);
+      return;
+    }
+    if (!/^\d{4,6}$/.test(resetNewPin)) {
+      setResetPinMsg("New PIN must be 4–6 digits.");
+      setResetPinIsError(true);
+      return;
+    }
+    if (resetNewPin !== resetConfirmPin) {
+      setResetPinMsg("New PIN and confirmation don't match.");
+      setResetPinIsError(true);
+      return;
+    }
+    setResetPinBusy(true);
+    try {
+      await facultyResetSectionPin(targetSec, resetNewPin);
+      const secName = sectionLabels[targetSec] || targetSec;
+      setResetPinMsg(`✓ Login PIN for ${secName} has been updated!`);
+      setResetPinIsError(false);
+      setResetNewPin("");
+      setResetConfirmPin("");
+      setToastMsg(`Section PIN reset for ${secName}!`);
+      setTimeout(() => setToastMsg(""), 3000);
+    } catch (err) {
+      setResetPinMsg(err.message || "Could not reset section PIN.");
+      setResetPinIsError(true);
+    } finally {
+      setResetPinBusy(false);
     }
   };
 
@@ -824,6 +872,24 @@ export default function FacultyView() {
               </button>
               <button
                 type="button"
+                style={{
+                  ...styles.btnNavOutline,
+                  ...(managingSectionPins ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-light)" } : {}),
+                }}
+                onClick={() => {
+                  setManagingSectionPins((v) => !v);
+                  if (!resetTargetSection && activeGroup?.ids?.length > 0) {
+                    setResetTargetSection(activeGroup.ids[0]);
+                  }
+                  setResetPinMsg("");
+                }}
+                title="Reset a forgotten section login PIN"
+              >
+                <Key size={14} style={{ marginRight: "4px" }} />
+                {managingSectionPins ? "Close Section PINs" : "Reset Section PIN"}
+              </button>
+              <button
+                type="button"
                 style={styles.btnNavOutline}
                 onClick={() => setChangingDeptPin((v) => !v)}
               >
@@ -1102,6 +1168,70 @@ export default function FacultyView() {
               {deptPinMsg && (
                 <p style={{ margin: "0.6rem 0 0", fontSize: "0.82rem", color: deptPinMsg.startsWith("PIN updated") ? "var(--primary)" : "var(--danger)", fontWeight: 600 }}>
                   {deptPinMsg}
+                </p>
+              )}
+            </form>
+          )}
+
+          {/* Reset Section PIN Drawer */}
+          {managingSectionPins && (
+            <form onSubmit={handleResetSectionPin} style={styles.changePinBox} className="glass-panel fade-in-up">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.4rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Key size={18} color="var(--primary)" />
+                  <h4 style={{ margin: 0, fontSize: "0.98rem", fontWeight: 700 }}>
+                    Reset Section Login PIN
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  style={styles.btnSmallOutline}
+                  onClick={() => setManagingSectionPins(false)}
+                >
+                  <X size={15} style={{ marginRight: "4px" }} /> Close
+                </button>
+              </div>
+              <p style={{ margin: "0 0 0.85rem", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                If a section CR forgot their login PIN, select the section below and set a new 4–6 digit PIN directly (no old PIN required).
+              </p>
+              <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                <select
+                  style={styles.selectInput}
+                  value={resetTargetSection || activeGroup?.ids?.[0] || ""}
+                  onChange={(e) => {
+                    setResetTargetSection(e.target.value);
+                    setResetPinMsg("");
+                  }}
+                >
+                  {allSectionIds.map((secId) => (
+                    <option key={secId} value={secId}>
+                      {sectionLabels[secId] || secId}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  style={styles.selectInput}
+                  placeholder="New PIN (4–6 digits)"
+                  value={resetNewPin}
+                  onChange={(e) => setResetNewPin(e.target.value)}
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  style={styles.selectInput}
+                  placeholder="Confirm New PIN"
+                  value={resetConfirmPin}
+                  onChange={(e) => setResetConfirmPin(e.target.value)}
+                />
+                <button type="submit" style={styles.btnPrimarySm} disabled={resetPinBusy}>
+                  {resetPinBusy ? "Saving..." : "Set Section PIN"}
+                </button>
+              </div>
+              {resetPinMsg && (
+                <p style={{ margin: "0.65rem 0 0", fontSize: "0.82rem", color: resetPinIsError ? "var(--danger)" : "var(--primary)", fontWeight: 600 }}>
+                  {resetPinMsg}
                 </p>
               )}
             </form>

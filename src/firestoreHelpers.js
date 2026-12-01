@@ -135,6 +135,18 @@ export async function changeSectionPin(sectionId, currentPin, newPin) {
   }
   await setDoc(doc(db, "sectionPinOverrides", sectionId), { pin: newPin });
 }
+
+// Lets an authenticated faculty member reset any section's login PIN directly
+// without needing the old/forgotten PIN.
+export async function facultyResetSectionPin(sectionId, newPin) {
+  if (!sectionId) {
+    throw new Error("Please select a section.");
+  }
+  if (!/^\d{4,6}$/.test(newPin)) {
+    throw new Error("New PIN must be 4–6 digits.");
+  }
+  await setDoc(doc(db, "sectionPinOverrides", sectionId), { pin: newPin });
+}
 // Stored separately from the base roster JSON files so we never lose the
 // original data; this doc just tracks what's been added or removed on top.
 export async function getRosterOverrides(sectionId) {
