@@ -1,5 +1,5 @@
 // src/pages/FacultyView.jsx
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useSearchParams, useLocation, useNavigate } from "react-router-dom";
 import {
   GraduationCap,
@@ -20,7 +20,11 @@ import {
   ChevronDown,
   ChevronUp,
   X,
+  Menu,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
 import { SECTIONS, SECTION_IDS } from "../data/sections";
 import {
   todayStr,
@@ -39,7 +43,6 @@ import {
   defaultSemesterForSection,
   facultyResetSectionPin,
 } from "../firestoreHelpers";
-import ThemeToggle from "../components/ThemeToggle";
 import TimetableManager from "../components/TimetableManager";
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
@@ -85,6 +88,22 @@ function getDefaultFacultyDate() {
 }
 
 export default function FacultyView() {
+  const { isDark, toggleTheme } = useTheme();
+  const [showFacultyMenu, setShowFacultyMenu] = useState(false);
+  const facultyMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (facultyMenuRef.current && !facultyMenuRef.current.contains(e.target)) {
+        setShowFacultyMenu(false);
+      }
+    };
+    if (showFacultyMenu) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [showFacultyMenu]);
+
   const [date, setDate] = useState(getDefaultFacultyDate);
   const [selectedSlotFilter, setSelectedSlotFilter] = useState("all"); // "all" | slot.id | "morning" | "afternoon"
   const [allDateRecords, setAllDateRecords] = useState([]); // all records on chosen date across all sections
@@ -621,9 +640,128 @@ export default function FacultyView() {
   return (
     <div style={styles.page}>
       {/* ── Top Header Navigation ────────────────────────────────────────── */}
-      <header style={styles.header} className="glass-panel fade-in-up">
+      <header style={{ ...styles.header, position: "relative", zIndex: 50 }} className="glass-panel fade-in-up">
         <div style={styles.headerContent}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.8rem" }}>
+            {/* Top-left 3-line Hamburger Menu */}
+            <div style={{ position: "relative" }} ref={facultyMenuRef}>
+              <button
+                type="button"
+                style={{
+                  ...styles.menuBtn,
+                  ...(showFacultyMenu ? styles.menuBtnActive : {}),
+                }}
+                onClick={() => setShowFacultyMenu((v) => !v)}
+                title="Open Faculty Menu"
+                aria-label="Open Faculty Menu"
+              >
+                {showFacultyMenu ? <X size={20} /> : <Menu size={20} />}
+              </button>
+
+              {showFacultyMenu && (
+                <div style={styles.menuDropdown} className="glass-panel scale-in">
+                  {unlocked && activeGroup && (
+                    <>
+                      <button
+                        type="button"
+                        className="more-menu-item"
+                        style={styles.menuItem}
+                        onClick={() => {
+                          setShowFacultyMenu(false);
+                          openTimetableForSection(activeGroup.ids[0]);
+                        }}
+                      >
+                        <Calendar size={15} color="var(--primary)" />
+                        <span>Manage Timetables</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="more-menu-item"
+                        style={{
+                          ...styles.menuItem,
+                          ...(isDeptHoliday ? { color: "var(--danger)" } : {}),
+                        }}
+                        onClick={() => {
+                          setManagingHoliday((v) => !v);
+                          setChangingDeptPin(false);
+                          setManagingSectionPins(false);
+                          setShowFacultyMenu(false);
+                        }}
+                      >
+                        <span style={{ fontSize: "0.95rem", width: "15px", textAlign: "center" }}>🏖️</span>
+                        <span>{isDeptHoliday ? "Holiday Active (Manage)" : "Mark Dept Holiday"}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="more-menu-item"
+                        style={styles.menuItem}
+                        onClick={() => {
+                          setManagingSectionPins((v) => !v);
+                          if (!resetTargetSection && activeGroup?.ids?.length > 0) {
+                            setResetTargetSection(activeGroup.ids[0]);
+                          }
+                          setResetPinMsg("");
+                          setManagingHoliday(false);
+                          setChangingDeptPin(false);
+                          setShowFacultyMenu(false);
+                        }}
+                      >
+                        <Key size={15} color="var(--primary)" />
+                        <span>{managingSectionPins ? "Close Section PINs" : "Reset Section PIN"}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="more-menu-item"
+                        style={styles.menuItem}
+                        onClick={() => {
+                          setChangingDeptPin((v) => !v);
+                          setManagingHoliday(false);
+                          setManagingSectionPins(false);
+                          setShowFacultyMenu(false);
+                        }}
+                      >
+                        <Lock size={15} color="var(--accent-amber, #f59e0b)" />
+                        <span>{changingDeptPin ? "Close Dept PIN Settings" : "Change Dept PIN"}</span>
+                      </button>
+
+                      <div style={{ borderTop: "1px solid var(--border-subtle)", margin: "0.2rem 0" }} />
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    style={styles.menuItem}
+                    onClick={() => toggleTheme()}
+                  >
+                    {isDark ? <Sun size={15} color="#f59e0b" /> : <Moon size={15} color="#6366f1" />}
+                    <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    style={{
+                      ...styles.menuItem,
+                      color: "var(--danger)",
+                    }}
+                    onClick={() => {
+                      setShowFacultyMenu(false);
+                      sessionStorage.removeItem(`faculty_unlocked_${pickYear}_${pickDept}`);
+                      setUnlocked(false);
+                      navigate("/login");
+                    }}
+                  >
+                    <LogOut size={15} color="var(--danger)" />
+                    <span>Lock & Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div style={styles.headerIcon}>
               <GraduationCap size={22} color="var(--primary)" />
             </div>
@@ -636,23 +774,6 @@ export default function FacultyView() {
                 Period-by-period class attendance and multi-section roll calls across departments
               </p>
             </div>
-          </div>
-
-          <div style={styles.headerActions}>
-            <ThemeToggle />
-            <button
-              type="button"
-              style={styles.btnNavOutline}
-              onClick={() => {
-                sessionStorage.removeItem(`faculty_unlocked_${pickYear}_${pickDept}`);
-                setUnlocked(false);
-                navigate("/login");
-              }}
-              title="Lock and sign out of faculty view"
-            >
-              <LogOut size={15} style={{ marginRight: "4px" }} />
-              Lock & Sign Out
-            </button>
           </div>
         </div>
 
@@ -843,59 +964,6 @@ export default function FacultyView() {
               <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                 {activeGroup.ids.length} sections enrolled · Attendance on {date}
               </span>
-            </div>
-
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                style={{
-                  ...styles.btnNavOutline,
-                  borderColor: "var(--primary-glow)",
-                  color: "var(--primary)",
-                }}
-                onClick={() => openTimetableForSection(activeGroup.ids[0])}
-                title="Configure and manage section timetables"
-              >
-                <Calendar size={14} style={{ marginRight: "4px" }} />
-                Manage Timetables
-              </button>
-              <button
-                type="button"
-                style={{
-                  ...styles.btnNavOutline,
-                  ...(isDeptHoliday ? { color: "var(--danger)", borderColor: "var(--danger-border)", background: "rgba(244, 63, 94, 0.08)" } : {}),
-                }}
-                onClick={() => setManagingHoliday((v) => !v)}
-              >
-                <span style={{ marginRight: "4px" }}>🏖️</span>
-                {isDeptHoliday ? "Holiday Active (Manage)" : "Mark Dept Holiday"}
-              </button>
-              <button
-                type="button"
-                style={{
-                  ...styles.btnNavOutline,
-                  ...(managingSectionPins ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-light)" } : {}),
-                }}
-                onClick={() => {
-                  setManagingSectionPins((v) => !v);
-                  if (!resetTargetSection && activeGroup?.ids?.length > 0) {
-                    setResetTargetSection(activeGroup.ids[0]);
-                  }
-                  setResetPinMsg("");
-                }}
-                title="Reset a forgotten section login PIN"
-              >
-                <Key size={14} style={{ marginRight: "4px" }} />
-                {managingSectionPins ? "Close Section PINs" : "Reset Section PIN"}
-              </button>
-              <button
-                type="button"
-                style={styles.btnNavOutline}
-                onClick={() => setChangingDeptPin((v) => !v)}
-              >
-                <Key size={14} style={{ marginRight: "4px" }} />
-                {changingDeptPin ? "Close Settings" : "Change Dept PIN"}
-              </button>
             </div>
           </div>
 
@@ -1767,6 +1835,56 @@ const styles = {
   header: {
     borderRadius: "var(--radius-lg)",
     padding: "1.4rem 1.6rem",
+  },
+  menuBtn: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "var(--bg-surface)",
+    border: "1px solid var(--border-subtle)",
+    color: "var(--text-main)",
+    width: "38px",
+    height: "38px",
+    borderRadius: "var(--radius-sm)",
+    cursor: "pointer",
+    transition: "all 0.15s ease",
+  },
+  menuBtnActive: {
+    background: "var(--primary-light)",
+    color: "var(--primary)",
+    borderColor: "var(--primary-border)",
+  },
+  menuDropdown: {
+    position: "absolute",
+    top: "calc(100% + 10px)",
+    left: 0,
+    width: "260px",
+    maxWidth: "calc(100vw - 2rem)",
+    background: "var(--bg-surface)",
+    border: "1px solid var(--border-subtle)",
+    borderRadius: "var(--radius-md)",
+    boxShadow: "var(--shadow-xl)",
+    padding: "0.45rem",
+    zIndex: 1000,
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.2rem",
+  },
+  menuItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.65rem",
+    width: "100%",
+    padding: "0.65rem 0.85rem",
+    border: "none",
+    background: "transparent",
+    color: "var(--text-main)",
+    fontSize: "0.85rem",
+    fontWeight: 600,
+    borderRadius: "var(--radius-sm)",
+    cursor: "pointer",
+    textAlign: "left",
+    transition: "background 0.12s ease",
   },
   headerContent: {
     display: "flex",
