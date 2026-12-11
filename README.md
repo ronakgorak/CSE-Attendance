@@ -41,6 +41,9 @@ Roll Call replaces paper attendance registers with a centralized, period-accurat
 - **Segmented Weekday Navigation** — Interactive tabs (`MON` through `SAT`) displaying live slot count badges and status markers (`CLASS`, `LAB`, `Pending`, `Selected`).
 - **AI-Assisted Timetable Ingestion** — Upload a photo or screenshot of a physical college timetable circular; OCR vision extraction automatically parses slots into the Firestore database.
 - **Dual Attendance Modes** — Seamlessly toggle between modern **Timetable Mode** (period-wise) and legacy **AM/PM Mode** (half-day).
+- **Half-Day Leave & On-Duty (OD) Tagging** — Mark absent students with **Half-Day Leave** (with an optional reason such as *Medical* or *Family Emergency*) or **On-Duty (OD)** tags, visible in both Faculty View and Analytics while keeping strict attendance percentage calculations.
+- **Auto Carry-Forward & Quick Copy** — Automatically carries forward attendance (including Half-Day Leave & OD tags) from the Morning Session or previous posted class when opening an unposted session, plus a one-click **Copy from Morning / Copy Previous Class** backup button.
+- **Shortage (<75%) Filter in Analytics** — One-click filter in Analytics to highlight students below 75% attendance alongside per-student Half-Day and OD counts.
 - **🏖️ Centralized Institutional Holiday Governance** — Managed exclusively by Faculty with quick presets (`1 Day`, `2 Days`, `3 Days`, `5 Days`, `1 Week`, `10 Days`) and custom date ranges. Holidays automatically cascade across sections and lock student-side roll call to prevent falsification.
 - **Fair Analytics Normalization** — Sanctioned holidays and Sundays are excluded from attendance percentage denominators so students are not penalized.
 - **📅 Semester-Wise Attendance Separation** — Independent tracking per semester (e.g., Sem 5 vs. Sem 6 for III Year) with separate timetables and analytics.
