@@ -24,6 +24,8 @@ import {
 } from "../firestoreHelpers";
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
+const getHalfDayLeave = (v) => (typeof v === "object" && v !== null ? !!v.halfDayLeave : false);
+const getOnDuty = (v) => (typeof v === "object" && v !== null ? !!v.onDuty : false);
 
 export default function Analytics() {
   const { sectionId } = useSession();
@@ -37,6 +39,7 @@ export default function Analytics() {
   });
   const [selectedSubject, setSelectedSubject] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [shortageOnly, setShortageOnly] = useState(false);
 
   const [roster, setRoster] = useState([]);
   const [allValidRecords, setAllValidRecords] = useState([]);
@@ -144,7 +147,13 @@ export default function Analytics() {
     }
 
     const attended = {};
-    roster.forEach((s) => (attended[s.rollNumber] = 0));
+    const halfDayCounts = {};
+    const onDutyCounts = {};
+    roster.forEach((s) => {
+      attended[s.rollNumber] = 0;
+      halfDayCounts[s.rollNumber] = 0;
+      onDutyCounts[s.rollNumber] = 0;
+    });
 
     let totalCumulativeHours = 0;
     semesterRecords.forEach((rec) => {
@@ -154,6 +163,12 @@ export default function Analytics() {
         if (getStatus(v) === "present" && roll in attended) {
           attended[roll] += weight;
         }
+        if (getHalfDayLeave(v) && roll in halfDayCounts) {
+          halfDayCounts[roll] += 1;
+        }
+        if (getOnDuty(v) && roll in onDutyCounts) {
+          onDutyCounts[roll] += 1;
+        }
       });
     });
 
@@ -161,7 +176,14 @@ export default function Analytics() {
     const computed = roster.map((s) => {
       const present = attended[s.rollNumber] || 0;
       const pct = total === 0 ? 0 : (present / total) * 100;
-      return { ...s, present, total, pct };
+      return {
+        ...s,
+        present,
+        total,
+        pct,
+        halfDayLeaves: halfDayCounts[s.rollNumber] || 0,
+        onDutyCount: onDutyCounts[s.rollNumber] || 0,
+      };
     });
 
     return { rows: computed, totalSessions: total };
@@ -178,12 +200,16 @@ export default function Analytics() {
 
   const filteredRows = useMemo(() => {
     if (!sortedRows) return [];
-    if (!searchQuery.trim()) return sortedRows;
+    let list = sortedRows;
+    if (shortageOnly) {
+      list = list.filter((r) => r.pct < 75);
+    }
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase().trim();
-    return sortedRows.filter(
+    return list.filter(
       (r) => r.rollNumber.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)
     );
-  }, [sortedRows, searchQuery]);
+  }, [sortedRows, searchQuery, shortageOnly]);
 
   const classAvg = useMemo(() => {
     if (!rows || rows.length === 0) return 0;
@@ -526,6 +552,23 @@ export default function Analytics() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={() => setShortageOnly((v) => !v)}
+            style={{
+              padding: "0.45rem 0.85rem",
+              borderRadius: "8px",
+              fontSize: "0.8rem",
+              fontWeight: 700,
+              border: shortageOnly ? "1px solid var(--danger)" : "1px solid var(--border)",
+              background: shortageOnly ? "rgba(225, 29, 72, 0.14)" : "var(--surface)",
+              color: shortageOnly ? "var(--danger)" : "var(--text-muted)",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {shortageOnly ? "Showing <75% Only" : "Shortage (<75%)"}
+          </button>
           <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
             <label style={styles.toolbarLabel}>Sort:</label>
             <select
@@ -629,8 +672,18 @@ export default function Analytics() {
                   </div>
 
                   {/* Student Name */}
-                  <span style={{ ...styles.tdCell, fontWeight: 600, color: "var(--text-main)" }}>
-                    {r.name}
+                  <span style={{ ...styles.tdCell, fontWeight: 600, color: "var(--text-main)", display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                    <span>{r.name}</span>
+                    {r.halfDayLeaves > 0 && (
+                      <span style={{ fontSize: "0.7rem", fontWeight: 700, padding: "2px 6px", borderRadius: "999px", background: "rgba(245, 158, 11, 0.15)", color: "#d97706", border: "1px solid rgba(245, 158, 11, 0.35)" }}>
+                        {r.halfDayLeaves} Half-Day
+                      </span>
+                    )}
+                    {r.onDutyCount > 0 && (
+                      <span style={{ fontSize: "0.7rem", fontWeight: 700, padding: "2px 6px", borderRadius: "999px", background: "rgba(99, 102, 241, 0.15)", color: "#6366f1", border: "1px solid rgba(99, 102, 241, 0.35)" }}>
+                        {r.onDutyCount} OD
+                      </span>
+                    )}
                   </span>
 
                   {/* Attended Hours / Count */}

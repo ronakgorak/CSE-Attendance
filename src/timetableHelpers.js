@@ -205,7 +205,7 @@ IMPORTANT RULES:
 3. Every day MON through SAT must have its list of slots.
 4. If a slot is empty or sports/library, you may omit or include with subject "Library/Sports".`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
 
   const res = await fetch(url, {
     method: "POST",

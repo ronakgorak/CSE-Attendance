@@ -56,6 +56,9 @@ import { getTodayWeekdayCode, WEEKDAYS, DAY_FULL_NAMES } from "../timetableHelpe
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
 const getUpdatedAt = (v) => (typeof v === "string" ? null : v?.updatedAt);
+const getHalfDayLeave = (v) => (typeof v === "object" && v !== null ? !!v.halfDayLeave : false);
+const getHalfDayReason = (v) => (typeof v === "object" && v !== null ? v.halfDayReason || "" : "");
+const getOnDuty = (v) => (typeof v === "object" && v !== null ? !!v.onDuty : false);
 
 const formatTime = (iso) => {
   if (!iso) return "";
@@ -85,6 +88,12 @@ export default function SectionAttendance() {
   };
   const [roster, setRoster] = useState(null); // null while loading
   const [status, setStatus] = useState({}); // rollNumber -> "present"|"absent"
+  const [halfDayLeaves, setHalfDayLeaves] = useState({}); // rollNumber -> boolean
+  const [originalHalfDayLeaves, setOriginalHalfDayLeaves] = useState({});
+  const [halfDayReasons, setHalfDayReasons] = useState({}); // rollNumber -> string
+  const [originalHalfDayReasons, setOriginalHalfDayReasons] = useState({});
+  const [onDutyMap, setOnDutyMap] = useState({}); // rollNumber -> boolean
+  const [originalOnDutyMap, setOriginalOnDutyMap] = useState({});
   const [timestamps, setTimestamps] = useState({}); // rollNumber -> ISO string
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
@@ -251,29 +260,100 @@ export default function SectionAttendance() {
     const defaults = {};
     roster.forEach((s) => (defaults[s.rollNumber] = "present"));
     setStatus(defaults);
+    setHalfDayLeaves({});
+    setOriginalHalfDayLeaves({});
+    setHalfDayReasons({});
+    setOriginalHalfDayReasons({});
+    setOnDutyMap({});
+    setOriginalOnDutyMap({});
     setTimestamps({});
     setEditing(false);
     setHasUnsavedChanges(false);
     setSavedMsg("");
 
-    getAttendance(sectionId, date, effectiveSession).then((existing) => {
+    getAttendance(sectionId, date, effectiveSession).then(async (existing) => {
       if (existing) {
         const st = {};
         const ts = {};
+        const hd = {};
+        const hdr = {};
+        const od = {};
         Object.entries(existing.records).forEach(([roll, v]) => {
           st[roll] = getStatus(v);
           ts[roll] = getUpdatedAt(v);
+          if (getHalfDayLeave(v)) {
+            hd[roll] = true;
+            const r = getHalfDayReason(v);
+            if (r) hdr[roll] = r;
+          }
+          if (getOnDuty(v)) od[roll] = true;
         });
         const loadedStatus = { ...defaults, ...st };
         setStatus(loadedStatus);
         setOriginalStatus(loadedStatus);
+        setHalfDayLeaves(hd);
+        setOriginalHalfDayLeaves(hd);
+        setHalfDayReasons(hdr);
+        setOriginalHalfDayReasons(hdr);
+        setOnDutyMap(od);
+        setOriginalOnDutyMap(od);
         setTimestamps(ts);
         setPosted(true);
+        setHasUnsavedChanges(false);
       } else {
         setPosted(false);
         setOriginalStatus(defaults);
+
+        // Auto-carry forward from previous posted class/session today
+        let sourceRec = null;
+        let sourceLabel = "";
+        if (useTimetableMode) {
+          const slots = timetable?.schedule?.[selectedWeekday] || [];
+          const activeIdx = slots.findIndex((s) => s.id === activeSlotId);
+          const candidates = activeIdx > 0 ? slots.slice(0, activeIdx).reverse() : [...slots].reverse();
+          for (const cand of candidates) {
+            if (cand.id === activeSlotId) continue;
+            const rec = daySlotStatuses[cand.id] || (await getAttendance(sectionId, date, cand.id));
+            if (rec && rec.records) {
+              sourceRec = rec;
+              sourceLabel = cand.subject || cand.time || "previous class";
+              break;
+            }
+          }
+        }
+        if (!sourceRec && (session === "afternoon" || effectiveSession === "afternoon")) {
+          const rec = await getAttendance(sectionId, date, "morning");
+          if (rec && rec.records) {
+            sourceRec = rec;
+            sourceLabel = "Morning Session";
+          }
+        }
+
+        if (sourceRec) {
+          const nextStatus = { ...defaults };
+          const nextHd = {};
+          const nextHdr = {};
+          const nextOd = {};
+          roster.forEach((s) => {
+            const v = sourceRec.records[s.rollNumber];
+            if (v) {
+              nextStatus[s.rollNumber] = getStatus(v) || "present";
+              if (getHalfDayLeave(v)) {
+                nextHd[s.rollNumber] = true;
+                const r = getHalfDayReason(v);
+                if (r) nextHdr[s.rollNumber] = r;
+              }
+              if (getOnDuty(v)) nextOd[s.rollNumber] = true;
+            }
+          });
+          setStatus(nextStatus);
+          setHalfDayLeaves(nextHd);
+          setHalfDayReasons(nextHdr);
+          setOnDutyMap(nextOd);
+          setSavedMsg(`Auto-carried forward from ${sourceLabel}. Review and click Post!`);
+        }
+        setHasUnsavedChanges(false);
       }
-      setHasUnsavedChanges(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId, date, effectiveSession, roster, isSunday, selectedWeekday]);
@@ -310,6 +390,9 @@ export default function SectionAttendance() {
 
   const handleCancelEdit = () => {
     setStatus(originalStatus);
+    setHalfDayLeaves(originalHalfDayLeaves);
+    setHalfDayReasons(originalHalfDayReasons);
+    setOnDutyMap(originalOnDutyMap);
     setHasUnsavedChanges(false);
     setEditing(false);
     setSavedMsg("Edit cancelled. Restored saved attendance.");
@@ -332,14 +415,148 @@ export default function SectionAttendance() {
       return;
     }
     if (managing) return;
-    setStatus((prev) => ({
-      ...prev,
-      [rollNumber]: prev[rollNumber] === "present" ? "absent" : "present",
-    }));
+    setStatus((prev) => {
+      const nextStatus = prev[rollNumber] === "present" ? "absent" : "present";
+      if (nextStatus === "present") {
+        setHalfDayLeaves((hd) => {
+          if (!hd[rollNumber]) return hd;
+          const copy = { ...hd };
+          delete copy[rollNumber];
+          return copy;
+        });
+        setHalfDayReasons((hdr) => {
+          if (!hdr[rollNumber]) return hdr;
+          const copy = { ...hdr };
+          delete copy[rollNumber];
+          return copy;
+        });
+        setOnDutyMap((od) => {
+          if (!od[rollNumber]) return od;
+          const copy = { ...od };
+          delete copy[rollNumber];
+          return copy;
+        });
+      }
+      return {
+        ...prev,
+        [rollNumber]: nextStatus,
+      };
+    });
     markTimestamp([rollNumber]);
     setHasUnsavedChanges(true);
     setBouncingRoll(rollNumber);
     setTimeout(() => setBouncingRoll((r) => (r === rollNumber ? null : r)), 280);
+  };
+
+  const toggleHalfDayLeave = (e, rollNumber) => {
+    e.stopPropagation();
+    if (todayIsHoliday || isLocked || managing) return;
+    const isCurrentlyHalfDay = !!halfDayLeaves[rollNumber];
+    if (!isCurrentlyHalfDay) {
+      const reason = window.prompt(
+        "Optional Half-Day Leave reason (e.g. Medical, Family Emergency):",
+        halfDayReasons[rollNumber] || ""
+      );
+      if (reason === null) return;
+      setStatus((prev) => ({ ...prev, [rollNumber]: "absent" }));
+      setHalfDayLeaves((prev) => ({ ...prev, [rollNumber]: true }));
+      setHalfDayReasons((prev) => ({ ...prev, [rollNumber]: reason.trim() }));
+      setOnDutyMap((prev) => {
+        if (!prev[rollNumber]) return prev;
+        const copy = { ...prev };
+        delete copy[rollNumber];
+        return copy;
+      });
+    } else {
+      setHalfDayLeaves((prev) => {
+        const copy = { ...prev };
+        delete copy[rollNumber];
+        return copy;
+      });
+      setHalfDayReasons((prev) => {
+        const copy = { ...prev };
+        delete copy[rollNumber];
+        return copy;
+      });
+    }
+    markTimestamp([rollNumber]);
+    setHasUnsavedChanges(true);
+  };
+
+  const toggleOnDuty = (e, rollNumber) => {
+    e.stopPropagation();
+    if (todayIsHoliday || isLocked || managing) return;
+    const isCurrentlyOD = !!onDutyMap[rollNumber];
+    setStatus((prev) => ({ ...prev, [rollNumber]: "absent" }));
+    setOnDutyMap((prev) => ({ ...prev, [rollNumber]: !isCurrentlyOD }));
+    if (!isCurrentlyOD) {
+      setHalfDayLeaves((prev) => {
+        if (!prev[rollNumber]) return prev;
+        const copy = { ...prev };
+        delete copy[rollNumber];
+        return copy;
+      });
+      setHalfDayReasons((prev) => {
+        if (!prev[rollNumber]) return prev;
+        const copy = { ...prev };
+        delete copy[rollNumber];
+        return copy;
+      });
+    }
+    markTimestamp([rollNumber]);
+    setHasUnsavedChanges(true);
+  };
+
+  const handleCarryForward = async () => {
+    if (todayIsHoliday || isLocked || managing) return;
+    let sourceRec = null;
+    let sourceLabel = "";
+
+    if (useTimetableMode) {
+      const slots = timetable?.schedule?.[selectedWeekday] || [];
+      const activeIdx = slots.findIndex((s) => s.id === activeSlotId);
+      // Prefer the most recent posted slot before the active slot, otherwise any posted slot today
+      const candidates = activeIdx > 0 ? slots.slice(0, activeIdx).reverse() : [...slots].reverse();
+      const found = candidates.find((s) => s.id !== activeSlotId && daySlotStatuses[s.id]);
+      if (found) {
+        sourceRec = daySlotStatuses[found.id];
+        sourceLabel = found.subject || found.time || "previous class";
+      }
+    }
+    if (!sourceRec && (session === "afternoon" || effectiveSession === "afternoon")) {
+      sourceRec = await getAttendance(sectionId, date, "morning");
+      sourceLabel = "Morning Session";
+    }
+
+    if (!sourceRec || !sourceRec.records) {
+      setSavedMsg("No posted attendance found from an earlier class/session today to carry forward.");
+      return;
+    }
+
+    const nextStatus = { ...status };
+    const nextHd = {};
+    const nextHdr = {};
+    const nextOd = {};
+    roster.forEach((s) => {
+      const v = sourceRec.records[s.rollNumber];
+      if (v) {
+        nextStatus[s.rollNumber] = getStatus(v) || "present";
+        if (getHalfDayLeave(v)) {
+          nextHd[s.rollNumber] = true;
+          const r = getHalfDayReason(v);
+          if (r) nextHdr[s.rollNumber] = r;
+        }
+        if (getOnDuty(v)) nextOd[s.rollNumber] = true;
+      }
+    });
+
+    setStatus(nextStatus);
+    setHalfDayLeaves(nextHd);
+    setHalfDayReasons(nextHdr);
+    setOnDutyMap(nextOd);
+    markTimestamp(roster.map((s) => s.rollNumber));
+    setHasUnsavedChanges(true);
+    setSavedMsg(`Carried forward attendance from ${sourceLabel}. Review and click Post!`);
   };
 
   const selectAll = () => {
@@ -382,6 +599,13 @@ export default function SectionAttendance() {
         records[s.rollNumber] = {
           status: status[s.rollNumber],
           updatedAt: timestamps[s.rollNumber] || now,
+          ...(status[s.rollNumber] === "absent" && halfDayLeaves[s.rollNumber]
+            ? {
+                halfDayLeave: true,
+                ...(halfDayReasons[s.rollNumber] ? { halfDayReason: halfDayReasons[s.rollNumber] } : {}),
+              }
+            : {}),
+          ...(status[s.rollNumber] === "absent" && onDutyMap[s.rollNumber] ? { onDuty: true } : {}),
         };
       });
       await saveAttendance(
@@ -411,6 +635,9 @@ export default function SectionAttendance() {
         return next;
       });
       setOriginalStatus({ ...status });
+      setOriginalHalfDayLeaves({ ...halfDayLeaves });
+      setOriginalHalfDayReasons({ ...halfDayReasons });
+      setOriginalOnDutyMap({ ...onDutyMap });
       setPosted(true);
       setEditing(false);
       setHasUnsavedChanges(false);
@@ -1347,6 +1574,19 @@ export default function SectionAttendance() {
           <div style={styles.quickActionBtns} className="quick-actions-mobile momentum-scroll">
             {(!posted || editing) && !managing && (
               <>
+                {!isLocked && !todayIsHoliday && (
+                  <button
+                    type="button"
+                    style={{
+                      ...styles.btnSmallOutline,
+                      borderColor: "var(--primary)",
+                      color: "var(--primary)",
+                    }}
+                    onClick={handleCarryForward}
+                  >
+                    {useTimetableMode ? "Copy Previous Class" : "Copy from Morning"}
+                  </button>
+                )}
                 <button style={styles.btnSmallOutline} onClick={selectAll}>
                   Mark All Present
                 </button>
@@ -1650,24 +1890,90 @@ export default function SectionAttendance() {
                           ✕ Remove
                         </button>
                       ) : (
-                        <div
-                          style={{
-                            ...styles.presencePill,
-                            background: isPresent ? "var(--primary)" : "var(--danger)",
-                            color: "#ffffff",
-                          }}
-                        >
-                          {isPresent ? (
-                            <>
-                              <Check size={14} style={{ marginRight: "4px" }} />
-                              <span>Present</span>
-                            </>
-                          ) : (
-                            <>
-                              <X size={14} style={{ marginRight: "4px" }} />
-                              <span>Absent</span>
-                            </>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                          {!isPresent && (!isLocked || halfDayLeaves[s.rollNumber]) && (
+                            <button
+                              type="button"
+                              onClick={(e) => toggleHalfDayLeave(e, s.rollNumber)}
+                              disabled={isLocked || todayIsHoliday}
+                              title={
+                                halfDayLeaves[s.rollNumber]
+                                  ? `Half-Day Leave${halfDayReasons[s.rollNumber] ? `: ${halfDayReasons[s.rollNumber]}` : ""} (click to remove)`
+                                  : "Mark as Half-Day Leave"
+                              }
+                              style={{
+                                padding: "4px 9px",
+                                borderRadius: "999px",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                border: halfDayLeaves[s.rollNumber]
+                                  ? "1px solid #d97706"
+                                  : "1px solid var(--danger-border)",
+                                background: halfDayLeaves[s.rollNumber]
+                                  ? "#f59e0b"
+                                  : "transparent",
+                                color: halfDayLeaves[s.rollNumber]
+                                  ? "#ffffff"
+                                  : "var(--danger)",
+                                cursor: isLocked || todayIsHoliday ? "default" : "pointer",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {halfDayLeaves[s.rollNumber]
+                                ? `Half-Day${halfDayReasons[s.rollNumber] ? ` (${halfDayReasons[s.rollNumber]})` : " Leave"}`
+                                : "+ Half-Day"}
+                            </button>
                           )}
+                          {!isPresent && (!isLocked || onDutyMap[s.rollNumber]) && (
+                            <button
+                              type="button"
+                              onClick={(e) => toggleOnDuty(e, s.rollNumber)}
+                              disabled={isLocked || todayIsHoliday}
+                              title={
+                                onDutyMap[s.rollNumber]
+                                  ? "Marked as On-Duty (OD) (click to remove)"
+                                  : "Mark as On-Duty (OD)"
+                              }
+                              style={{
+                                padding: "4px 9px",
+                                borderRadius: "999px",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                border: onDutyMap[s.rollNumber]
+                                  ? "1px solid #4f46e5"
+                                  : "1px solid var(--danger-border)",
+                                background: onDutyMap[s.rollNumber]
+                                  ? "#6366f1"
+                                  : "transparent",
+                                color: onDutyMap[s.rollNumber]
+                                  ? "#ffffff"
+                                  : "var(--danger)",
+                                cursor: isLocked || todayIsHoliday ? "default" : "pointer",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {onDutyMap[s.rollNumber] ? "OD" : "+ OD"}
+                            </button>
+                          )}
+                          <div
+                            style={{
+                              ...styles.presencePill,
+                              background: isPresent ? "var(--primary)" : "var(--danger)",
+                              color: "#ffffff",
+                            }}
+                          >
+                            {isPresent ? (
+                              <>
+                                <Check size={14} style={{ marginRight: "4px" }} />
+                                <span>Present</span>
+                              </>
+                            ) : (
+                              <>
+                                <X size={14} style={{ marginRight: "4px" }} />
+                                <span>Absent</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>

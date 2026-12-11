@@ -47,6 +47,9 @@ import TimetableManager from "../components/TimetableManager";
 
 const getStatus = (v) => (typeof v === "string" ? v : v?.status);
 const getUpdatedAt = (v) => (typeof v === "string" ? null : v?.updatedAt);
+const getHalfDayLeave = (v) => (typeof v === "object" && v !== null ? !!v.halfDayLeave : false);
+const getHalfDayReason = (v) => (typeof v === "object" && v !== null ? v.halfDayReason || "" : "");
+const getOnDuty = (v) => (typeof v === "object" && v !== null ? !!v.onDuty : false);
 const formatTime = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
@@ -1567,10 +1570,16 @@ export default function FacultyView() {
                     const studentEntries = selectedRoster.map((s) => {
                       const st = getStatus(recs[s.rollNumber]);
                       const updatedAt = getUpdatedAt(recs[s.rollNumber]);
+                      const halfDayLeave = getHalfDayLeave(recs[s.rollNumber]);
+                      const halfDayReason = getHalfDayReason(recs[s.rollNumber]);
+                      const onDuty = getOnDuty(recs[s.rollNumber]);
                       return {
                         ...s,
                         status: st || "absent",
                         updatedAt,
+                        halfDayLeave,
+                        halfDayReason,
+                        onDuty,
                       };
                     });
 
@@ -1706,7 +1715,32 @@ export default function FacultyView() {
                                       {s.name}
                                     </span>
 
-                                    <div style={{ flex: "0 0 110px", textAlign: "center" }}>
+                                    <div style={{ flex: "0 0 190px", textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", flexWrap: "wrap" }}>
+                                      {!isPresent && s.halfDayLeave && (
+                                        <span
+                                          title={s.halfDayReason || "Half-Day Leave"}
+                                          style={{
+                                            ...styles.statusChip,
+                                            background: "rgba(245, 158, 11, 0.15)",
+                                            color: "#d97706",
+                                            border: "1px solid rgba(245, 158, 11, 0.35)",
+                                          }}
+                                        >
+                                          {s.halfDayReason ? `Half-Day (${s.halfDayReason})` : "Half-Day Leave"}
+                                        </span>
+                                      )}
+                                      {!isPresent && s.onDuty && (
+                                        <span
+                                          style={{
+                                            ...styles.statusChip,
+                                            background: "rgba(99, 102, 241, 0.15)",
+                                            color: "#6366f1",
+                                            border: "1px solid rgba(99, 102, 241, 0.35)",
+                                          }}
+                                        >
+                                          OD
+                                        </span>
+                                      )}
                                       <span style={{
                                         ...styles.statusChip,
                                         background: isPresent ? "rgba(16, 185, 129, 0.12)" : "rgba(225, 29, 72, 0.12)",
